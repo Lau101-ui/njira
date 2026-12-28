@@ -25,7 +25,7 @@ Required environment variables:
 
 ## Malware scanner contract
 
-A trusted malware scanning gateway must be deployed separately. It must accept a raw file body over HTTPS:
+A self-hosted ClamAV-backed scanning gateway is included in `services/malware-scanner`. Deploy it separately from Vercel using its Docker Compose file, then place it behind an HTTPS reverse proxy. The gateway accepts a raw file body over HTTPS:
 
 - Method: `POST`
 - Authentication: `Authorization: Bearer <NJIRA_MALWARE_SCANNER_TOKEN>`
@@ -34,7 +34,7 @@ A trusted malware scanning gateway must be deployed separately. It must accept a
 - Successful clean response: HTTP 200 JSON `{"status":"clean"}`
 - Any non-2xx response, malformed JSON, timeout or status other than exactly `clean` blocks the upload.
 
-The scanner must scan the exact bytes supplied, fail closed, and not follow arbitrary redirects. It should not retain file contents after scanning. The scanner endpoint must be controlled by NJIRA or a trusted contracted provider; do not point this setting at an untrusted public service.
+The included gateway scans the exact bytes supplied through ClamAV INSTREAM, verifies the SHA-256 header, fails closed, and does not retain file contents. Keep the gateway under NJIRA operational control; do not point this setting at an untrusted public service. Deployment instructions and its private Docker network are documented in `services/malware-scanner/README.md`.
 
 Required environment variables:
 
