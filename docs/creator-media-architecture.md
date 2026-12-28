@@ -78,3 +78,17 @@ Do not enable creator media uploads until all are true:
 7. Storage, bandwidth, transcoding, and abuse limits are monitored and cost budgets are defined.
 
 Until those gates are met, keep the feature disabled. Existing milestone delivery remains independent and unchanged.
+
+
+## Upload policy module
+
+The repository now contains a pure creator-media policy module and automated Node tests.
+
+- Proposed per-file ceilings: images 25 MiB, videos 500 MiB, PDFs 50 MiB.
+- Accepted declared MIME families are allowlisted by media category; SVG is deliberately excluded from image uploads.
+- Proposed project ceilings: 20 images and 3 videos, with a total media-item ceiling of 23.
+- Upload-intent lifetime is 15 minutes.
+- Status transitions are explicitly constrained; in particular, assets cannot jump directly from INITIATED to READY.
+- The policy validates declared metadata only. The upload service and worker must independently verify actual bytes, detected MIME, size, checksum, ownership, quota and malware-scan outcome before publication.
+
+These values are initial policy defaults, not an operational quota system. They should become environment/configuration-backed only after storage capacity, processing cost and abuse controls are measured.
