@@ -95,10 +95,23 @@ export async function completeCreatorMediaMultipartUpload(input: {
 }): Promise<void> {
   const { client, bucket } = getCreatorMediaStorage();
   const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
-  const listed = await client.send(new ListPartsCommand({
-    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
-    MaxParts: 1000
-  }));
+  let listed;
+  try {
+    listed = await client.send(new ListPartsCommand({
+      Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
+      MaxParts: 1000
+    }));
+  } catch (error) {
+    if (error instanceof Error && error.name === "NoSuchUpload") {
+      const completed = await client.send(new HeadObjectCommand({
+        Bucket: bucket, Key: input.objectKey
+      })).catch(() => null);
+      // A previous completion request may have succeeded before its DB update failed.
+      // The route still performs full metadata, size, and signature verification.
+      if (completed?.ContentLength === input.expectedSizeBytes) return;
+    }
+    throw error;
+  }
   const parts = listed.Parts ?? [];
   if (listed.IsTruncated || parts.length !== expectedPartCount) {
     throw new Error("CREATOR_MEDIA_MULTIPART_PARTS_INCOMPLETE");
@@ -120,10 +133,20 @@ export async function completeCreatorMediaMultipartUpload(input: {
   }
   if (totalBytes !== input.expectedSizeBytes) throw new Error("CREATOR_MEDIA_MULTIPART_SIZE_MISMATCH");
 
-  await client.send(new CompleteMultipartUploadCommand({
-    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
-    MultipartUpload: { Parts: completedParts }
-  }));
+  try {
+    await client.send(new CompleteMultipartUploadCommand({
+      Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
+      MultipartUpload: { Parts: completedParts }
+    }));
+  } catch (error) {
+    if (error instanceof Error && error.name === "NoSuchUpload") {
+      const completed = await client.send(new HeadObjectCommand({
+        Bucket: bucket, Key: input.objectKey
+      })).catch(() => null);
+      if (completed?.ContentLength === input.expectedSizeBytes) return;
+    }
+    throw error;
+  }
 }
 
 /** List only fully uploaded parts whose sizes match the expected fixed-size layout. */
