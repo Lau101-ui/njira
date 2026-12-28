@@ -190,7 +190,7 @@ async function uploadMultipart(
       loadedByPart.set(partNumber, Math.min(partSizeBytes, file.size - start));
     }
   }
-  reportProgress(assetId, file.size, partSizeBytes, loadedByPart, onProgress);
+  reportProgress(assetId, file.size, loadedByPart, onProgress);
 
   let nextPart = 1;
   const concurrency = Math.min(3, partCount);
@@ -207,11 +207,11 @@ async function uploadMultipart(
       const part = file.slice(start, end);
       loadedByPart.set(partNumber, 0);
       await uploadPartWithRetry({
-        assetId, token: uploadToken, endpoint: partUrlEndpoint,
+        token: uploadToken, endpoint: partUrlEndpoint,
         partNumber, part, signal,
         onBytes: (loaded) => {
           loadedByPart.set(partNumber, loaded);
-          reportProgress(assetId, file.size, partSizeBytes, loadedByPart, onProgress);
+          reportProgress(assetId, file.size, loadedByPart, onProgress);
         }
       });
     }
@@ -298,4 +298,12 @@ export async function resumeCreatorMediaVideoUpload(
     throw new Error("The selected file size does not match the original upload.");
   }
   return uploadMultipart(file, intent, options.signal, options.onProgress);
+}
+
+/** Explicitly abort an unfinished creator-media upload. */
+export async function abortCreatorMediaUpload(assetId: string, uploadToken: string): Promise<void> {
+  await apiRequest<{ data: { assetId: string; status: "DELETED" } }>(
+    `/api/creator-media/assets/${encodeURIComponent(assetId)}/abort`,
+    { method: "POST", headers: { "x-upload-intent-token": uploadToken } }
+  );
 }
