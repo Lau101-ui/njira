@@ -4,8 +4,6 @@ import { prisma } from "@/server/db";
 
 export const runtime = "nodejs";
 
-type Decision = "SHORTLIST" | "ACCEPT" | "DECLINE";
-
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
   const origin = request.headers.get("origin");
   const expectedOrigin = new URL(process.env.BETTER_AUTH_URL ?? request.url).origin;
