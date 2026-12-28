@@ -73,7 +73,7 @@ export async function scanDeliveryFile(file: CheckedDeliveryFile): Promise<void>
   const url = new URL(scannerUrl);
   if (url.protocol !== "https:" || url.username || url.password) throw new Error("The malware scanner must use a trusted HTTPS endpoint.");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20_000);
+  const timeout = setTimeout(() => controller.abort(), 8_000);
   try {
     const response = await fetch(url, {
       method: "POST",
