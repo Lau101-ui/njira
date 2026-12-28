@@ -92,3 +92,12 @@ The repository now contains a pure creator-media policy module and automated Nod
 - The policy validates declared metadata only. The upload service and worker must independently verify actual bytes, detected MIME, size, checksum, ownership, quota and malware-scan outcome before publication.
 
 These values are initial policy defaults, not an operational quota system. They should become environment/configuration-backed only after storage capacity, processing cost and abuse controls are measured.
+
+
+## Upload-intent API implementation status
+
+The authenticated `POST /api/creator-media/upload-intents` route now creates database-backed intents and signs fixed-size, fixed-content-type PUT requests to a dedicated creator-media R2 bucket. It checks the active account, creator profile, portfolio project ownership, allowed MIME/type/size, and project media reservations under a PostgreSQL advisory transaction lock. Idempotency keys are creator-scoped and payload-bound. Objects are written only under a server-generated quarantine key; the route does not publish originals or mark assets ready.
+
+The route is fail-closed until `NJIRA_CREATOR_MEDIA_UPLOADS_ENABLED=true` and the separate `R2_CREATOR_MEDIA_BUCKET` are configured. The shared R2 account credentials are reused, but the bucket must be separately provisioned with private access and narrowly scoped credentials/policy. The signed PUT URL expires after 10 minutes and binds content type and content length. The database intent expiry remains 15 minutes. The upload URL itself is a bearer capability while valid; keep it out of logs and analytics.
+
+Important remaining work: an authenticated upload-completion endpoint must HEAD the quarantine object and independently verify exact byte length, detected file type, metadata, and ownership before changing state to `UPLOADED`; an asynchronous scanner/processor must then be the only component allowed to advance assets to `READY`. No completion endpoint, malware scanning, derivative processing, lifecycle cleanup, R2 bucket, or production configuration is claimed by this route alone. An idempotent retry currently returns conflict rather than reissuing a URL, so clients must retain the original response or begin with a fresh key after expiry.
