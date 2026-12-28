@@ -21,7 +21,7 @@ export default async function AccountPage() {
         listings: { where: { status: "DRAFT" }, select: { id: true } }
       } },
       clientProfile: { select: { id: true, displayName: true, company: true, city: true } },
-      briefs: { where: { status: "DRAFT" }, select: { id: true } }
+      briefs: { where: { status: "DRAFT" }, orderBy: { updatedAt: "desc" }, select: { id: true, title: true, description: true, budgetMin: true, budgetMax: true, currency: true, createdAt: true } }
     }
   });
   if (!user || user.status !== "ACTIVE") redirect("/login");
@@ -43,8 +43,9 @@ export default async function AccountPage() {
         <div><span>VISIBILITY</span><strong>{creator ? "PROFILE + LISTINGS" : "PRIVATE"}</strong></div>
       </div>
       {user.creatorProfile && <CreatorProfileEditor profile={user.creatorProfile}/>}
+      {!creator && user.briefs.length > 0 && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROJECTS / PRIVATE DRAFTS</p><h2>Briefs in progress.</h2><p className="workspace-copy">These briefs are visible only to you. Publishing and inviting proposals will be enabled after the review workflow is ready.</p><div className="brief-draft-list">{user.briefs.map((brief) => <article className="brief-draft-row" key={brief.id}><div><span>{new Date(brief.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})}</span><h3>{brief.title}</h3><p>{brief.description.length > 150 ? brief.description.slice(0,147).trimEnd()+"…" : brief.description}</p></div><div className="brief-draft-meta"><strong>DRAFT</strong><span>{brief.budgetMin != null || brief.budgetMax != null ? [brief.budgetMin != null ? Number(brief.budgetMin).toLocaleString("en-MW") : "—", brief.budgetMax != null ? Number(brief.budgetMax).toLocaleString("en-MW") : "—"].join(" – ")+" "+brief.currency : "Budget not set"}</span></div></article>)}</div></section>}
       <WorkspaceActions creator={creator}/>
-      <p className="workspace-footnote">Service and brief drafts remain private. Public profile edits update your creator page immediately. Publishing listings, portfolio media uploads, moderation, proposals and payments are not enabled yet.</p>
+      <p className="workspace-footnote">Service and brief drafts remain private. Public profile edits update your creator page immediately. Publishing, portfolio media uploads, moderation, proposals and payments are not enabled yet.</p>
     </section>
   </main>;
 }
