@@ -65,8 +65,9 @@ export async function POST(request: Request) {
     type, contentType, expectedSizeBytes, displayName, projectId
   })).digest("hex");
 
+  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;
   try {
-    const created = await prisma.$transaction(async (tx) => {
+    created = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.creatorProfile!.id})::bigint)`;
 
       const existing = await tx.creatorMediaAsset.findUnique({
@@ -148,6 +149,9 @@ export async function POST(request: Request) {
       }
     }, { status: 201 });
   } catch (error) {
+    if (created?.asset.id) {
+      await prisma.creatorMediaAsset.deleteMany({ where: { id: created.asset.id, status: "INITIATED" } }).catch(() => undefined);
+    }
     if (error instanceof Error && error.message === "IDEMPOTENCY_CONFLICT") return jsonError("This idempotency key was already used with different upload details.", 409);
     if (error instanceof Error && error.message === "IDEMPOTENCY_REPLAY") return jsonError("This upload intent already exists. Use a new idempotency key to start another upload.", 409);
     if (error instanceof Error && error.message === "PROJECT_MEDIA_LIMIT_REACHED") return jsonError("This portfolio project has reached its media limit.", 409);
