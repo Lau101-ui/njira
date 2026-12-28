@@ -1,0 +1,80 @@
+# NJIRA creator media architecture
+
+## Purpose
+
+Creator portfolio media and project showcase previews are a separate product capability from private milestone delivery. Do not apply the milestone-delivery endpoint's 3 MB per-file / 4 MB aggregate limits to portfolio media.
+
+This document defines the implementation boundary and rollout contract. It does not claim that media uploads, transcoding, scanning workers, or CDN delivery are deployed.
+
+## Media classes
+
+1. **Portfolio media** — creator-owned work samples displayed on public creator profiles and portfolio pages.
+2. **Project showcase media** — preview assets attached to a public project/listing or a client brief. Visibility follows the parent resource's publication and access rules.
+3. **Private milestone deliverables** — final work exchanged only between the assigned creator and client. Keep using the existing delivery workflow and its stricter controls.
+
+Do not reuse a public portfolio-media URL for a private deliverable. Do not expose original camera files or full-resolution masters by default.
+
+## Proposed initial limits (configurable policy, not yet enforced)
+
+| Asset | Initial maximum |
+| --- | ---: |
+| Portfolio image | 25 MB each |
+| Portfolio PDF | 50 MB each |
+| Portfolio video | 500 MB each |
+| Images per portfolio project | 20 |
+| Videos per portfolio project | 3 |
+
+Apply per-account storage quotas and upload-rate limits in addition to per-file limits. These values are starting product limits and should be tuned after observing real creator workflows, bandwidth, storage cost, and abuse patterns.
+
+## Upload architecture
+
+Use a separate private R2 bucket (preferred) or a strictly isolated prefix and IAM policy for creator media. Keep the existing private-deliveries bucket and credentials/policies isolated.
+
+1. Authenticated creator requests an upload intent from NJIRA.
+2. Server verifies active account, creator ownership of the target portfolio/project, allowed media class, declared size, quota, and rate limit. The server generates the object key; never accept a client-supplied storage key.
+3. For images and PDFs, issue a short-lived presigned PUT URL for a quarantine object. For large videos, use S3 multipart upload: create the multipart session server-side, sign only the permitted part operations, enforce part count and declared total size, and complete/abort only through authenticated server routes.
+4. The browser uploads bytes directly to R2. Large files must not be proxied through a Next.js/Vercel function.
+5. Client reports completion. Server verifies the object exists, actual byte size, multipart state, and checksum where available. Declared MIME and browser filename are untrusted.
+6. Keep the object quarantined and unavailable to public pages until validation and malware scanning succeed.
+7. A separate worker scans the complete object from private storage. It must support streaming large objects and enforce a configured maximum; the existing synchronous ClamAV gateway's 4 MB request limit is not suitable for this path. A scan timeout, unavailable scanner, malformed result, or unsupported file must leave the object quarantined.
+8. Image processing strips metadata and creates responsive derivatives (for example, thumbnail, card, and detail sizes). Video processing creates web playback derivatives and poster frames. Keep original masters private and do not transcode in a request handler.
+9. Mark media READY only after successful validation, scanning, and derivative generation. Public pages may serve only approved derivatives through a controlled media domain/CDN. Originals remain private and require an explicit authorized download flow if that feature is later added.
+
+## Security and reliability requirements
+
+- Separate media records from delivery-file records and use distinct enums/states.
+- State machine: INITIATED -> UPLOADED -> QUARANTINED -> SCANNING -> PROCESSING -> READY; failures become REJECTED or PROCESSING_FAILED. Never make an object public based only on the browser's completion callback.
+- Validate actual content signatures and parseability server-side. Allowlist formats; reject executables, archives, SVG/HTML, and unsupported codecs by default.
+- Verify object size after upload. Enforce maximum total bytes, multipart part count, minimum non-final part size, and upload expiry. Abort expired/incomplete multipart sessions and clean abandoned quarantine objects.
+- Use random object keys and safe display filenames. Do not put user IDs, email addresses, or original filenames in public URLs.
+- Bind each upload intent to the authenticated creator, target resource, media class, expected size, expiry, and one-time completion.
+- Protect completion and processing transitions against replay and race conditions. Use idempotency keys and conditional state updates.
+- Rate-limit upload-intent creation and completion. Enforce account and project quotas server-side.
+- Keep storage private. Public delivery is limited to generated derivatives after READY; use cache headers and CDN controls deliberately.
+- Log state transitions and scanner/processor outcomes without logging signed URLs, tokens, or file contents.
+- Provide deletion workflows that remove derivatives, originals, and multipart sessions, while respecting legal retention requirements.
+
+## Scanner and processor separation
+
+Do not raise the existing delivery scanner's limit just to accommodate portfolio video. Keep its small synchronous delivery contract unchanged.
+
+The media pipeline needs a distinct asynchronous worker contract:
+- Worker reads from the quarantine bucket using narrowly scoped credentials.
+- Stream the object through ClamAV INSTREAM (or an equivalently maintained scanner) with explicit maximum size and processing deadline.
+- A clean verdict is necessary but not sufficient: content signature, parser/decoder, resource limits, and derivative generation must also succeed.
+- Videos require a resource-limited transcoding worker with CPU, memory, duration, resolution, and output-size caps.
+- The worker must be isolated from the public web process and have no broad database or storage permissions.
+
+## Rollout gates
+
+Do not enable creator media uploads until all are true:
+
+1. Private storage and bucket-scoped credentials are provisioned.
+2. Upload-intent, multipart completion/abort, quotas, and ownership checks have automated tests.
+3. Quarantine cannot be fetched by public pages or guessed object URLs.
+4. Large-object scanning and media processing workers are deployed and tested for clean, infected, malformed, timeout, oversized, and interrupted uploads.
+5. Derivative-only public delivery and deletion/cleanup jobs are verified.
+6. Database migration is reviewed and applied to staging; production schema is baselined safely.
+7. Storage, bandwidth, transcoding, and abuse limits are monitored and cost budgets are defined.
+
+Until those gates are met, keep the feature disabled. Existing milestone delivery remains independent and unchanged.
