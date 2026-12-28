@@ -153,9 +153,14 @@ export async function abortCreatorMediaMultipartUpload(input: {
   objectKey: string; uploadId: string;
 }): Promise<void> {
   const { client, bucket } = getCreatorMediaStorage();
-  await client.send(new AbortMultipartUploadCommand({
-    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId
-  }));
+  try {
+    await client.send(new AbortMultipartUploadCommand({
+      Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId
+    }));
+  } catch (error) {
+    // The upload may already have expired or been completed by a racing request.
+    if (!(error instanceof Error && error.name === "NoSuchUpload")) throw error;
+  }
 }
 
 /** Delete a server-owned quarantine object during an explicit user abort. */
