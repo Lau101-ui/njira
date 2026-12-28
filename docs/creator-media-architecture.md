@@ -4,7 +4,7 @@
 
 Creator portfolio media and project showcase previews are a separate product capability from private milestone delivery. Do not apply the milestone-delivery endpoint's 3 MB per-file / 4 MB aggregate limits to portfolio media.
 
-This document defines the implementation boundary and rollout contract. The Prisma metadata foundation now exists (`CreatorPortfolioProject`, `CreatorMediaAsset`, and `CreatorMediaDerivative`), but upload routes, multipart orchestration, transcoding, scanning workers, and CDN delivery are not implemented or deployed.
+This document defines the implementation boundary and rollout contract. The Prisma metadata foundation, direct single-PUT upload-intent/completion routes, and an isolated asynchronous processing worker now exist in the feature branch. Multipart video upload orchestration, deployment, public derivative delivery, and production verification remain outstanding.
 
 ## Media classes
 
