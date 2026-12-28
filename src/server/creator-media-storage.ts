@@ -11,8 +11,8 @@ function required(name: string): string {
 
 export function creatorMediaStorageEnabled(): boolean {
   return process.env.NJIRA_CREATOR_MEDIA_UPLOADS_ENABLED === "true"
-    && Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID
-      && process.env.R2_SECRET_ACCESS_KEY && process.env.R2_CREATOR_MEDIA_BUCKET);
+    && Boolean(process.env.R2_ACCOUNT_ID && process.env.R2_CREATOR_MEDIA_ACCESS_KEY_ID
+      && process.env.R2_CREATOR_MEDIA_SECRET_ACCESS_KEY && process.env.R2_CREATOR_MEDIA_BUCKET);
 }
 
 function getCreatorMediaStorage() {
@@ -23,8 +23,8 @@ function getCreatorMediaStorage() {
     endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
     forcePathStyle: true,
     credentials: {
-      accessKeyId: required("R2_ACCESS_KEY_ID"),
-      secretAccessKey: required("R2_SECRET_ACCESS_KEY")
+      accessKeyId: required("R2_CREATOR_MEDIA_ACCESS_KEY_ID"),
+      secretAccessKey: required("R2_CREATOR_MEDIA_SECRET_ACCESS_KEY")
     }
   });
   return { client, bucket };
