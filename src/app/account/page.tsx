@@ -6,6 +6,7 @@ import { prisma } from "@/server/db";
 import { SignOutButton } from "@/components/sign-out-button";
 import { WorkspaceActions } from "@/components/workspace-actions";
 import { CreatorProfileEditor } from "@/components/creator-profile-editor";
+import { PublishBriefButton } from "@/components/publish-brief-button";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,7 @@ export default async function AccountPage() {
         <div><span>VISIBILITY</span><strong>{creator ? "PROFILE + LISTINGS" : "PRIVATE"}</strong></div>
       </div>
       {user.creatorProfile && <CreatorProfileEditor profile={user.creatorProfile}/>}
-      {!creator && user.briefs.length > 0 && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROJECTS / PRIVATE DRAFTS</p><h2>Briefs in progress.</h2><p className="workspace-copy">These briefs are visible only to you. Publishing and inviting proposals will be enabled after the review workflow is ready.</p><div className="brief-draft-list">{user.briefs.map((brief) => <article className="brief-draft-row" key={brief.id}><div><span>{new Date(brief.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})}</span><h3>{brief.title}</h3><p>{brief.description.length > 150 ? brief.description.slice(0,147).trimEnd()+"…" : brief.description}</p></div><div className="brief-draft-meta"><strong>DRAFT</strong><span>{brief.budgetMin != null || brief.budgetMax != null ? [brief.budgetMin != null ? Number(brief.budgetMin).toLocaleString("en-MW") : "—", brief.budgetMax != null ? Number(brief.budgetMax).toLocaleString("en-MW") : "—"].join(" – ")+" "+brief.currency : "Budget not set"}</span></div></article>)}</div></section>}
+      {!creator && user.briefs.length > 0 && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROJECTS / PRIVATE DRAFTS</p><h2>Briefs in progress.</h2><p className="workspace-copy">These briefs are visible only to you. Review each brief before publishing. Published briefs appear on the public project board and can receive creator proposals.</p><div className="brief-draft-list">{user.briefs.map((brief) => <article className="brief-draft-row" key={brief.id}><div><span>{new Date(brief.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})}</span><h3>{brief.title}</h3><p>{brief.description.length > 150 ? brief.description.slice(0,147).trimEnd()+"…" : brief.description}</p></div><div className="brief-draft-meta"><strong>DRAFT</strong><span>{brief.budgetMin != null || brief.budgetMax != null ? [brief.budgetMin != null ? Number(brief.budgetMin).toLocaleString("en-MW") : "—", brief.budgetMax != null ? Number(brief.budgetMax).toLocaleString("en-MW") : "—"].join(" – ")+" "+brief.currency : "Budget not set"}</span></div></article>)}</div></section>}
       <WorkspaceActions creator={creator}/>
       <p className="workspace-footnote">Service and brief drafts remain private. Public profile edits update your creator page immediately. Publishing, portfolio media uploads, moderation, proposals and payments are not enabled yet.</p>
     </section>
