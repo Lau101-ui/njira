@@ -4,7 +4,7 @@ on:
   pull_request:
     paths: ["src/**","prisma/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
   push:
-    branches: [main]
+    branches: [main, feature/creator-tools-commerce]
     paths: ["src/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
 permissions:
   contents: read
