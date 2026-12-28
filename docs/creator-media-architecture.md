@@ -108,3 +108,20 @@ Important remaining work: an authenticated upload-completion endpoint must HEAD 
 The authenticated `POST /api/creator-media/assets/{id}/complete` endpoint requires the creator session and the one-time upload-intent token. It verifies creator ownership, token hash (constant-time comparison), expiry, R2 object existence, exact content length, signed object metadata, stored content type, and a file-signature sample before atomically moving the asset from `INITIATED` to `UPLOADED`. Failed size/type/signature checks reject the asset. The endpoint samples only the beginning of the object; it does not calculate a full-object checksum or scan the complete file. Those checks remain mandatory in the isolated asynchronous worker before publication.
 
 The upload-intent API returns the raw one-time token once; only its SHA-256 hash is stored. Clients must retain it securely until completion. The signed PUT URL is also a short-lived bearer capability. Neither value should be logged, copied into analytics, or exposed in public pages.
+
+
+## Asynchronous worker implementation status
+
+A separate worker now exists under `services/creator-media-worker`. It claims `UPLOADED` records using conditional database updates, downloads originals to bounded temporary storage while calculating SHA-256, verifies detected file signatures, streams the complete file to a dedicated ClamAV daemon, and generates private derivatives:
+
+- Images: thumbnail, card, and detail WebP variants with metadata removed by re-encoding.
+- Videos: H.264/AAC MP4 playback derivative and WebP poster, with duration, source-dimension, output-size, CPU-thread, and process-time limits.
+- PDFs: first-page WebP preview using Poppler, then Sharp re-encoding.
+
+Only after derivative uploads and database records succeed does the worker set the asset to `READY`; visibility remains `PRIVATE`. It does not publish originals or derivatives. Failed derivative uploads are cleaned up best-effort. Claims older than 45 minutes are marked `PROCESSING_FAILED` for operator review rather than left indefinitely in a claimed state. Automatic retries, original-object retention/cleanup, derivative deletion jobs, and public derivative delivery remain separate work.
+
+The worker uses separate `R2_CREATOR_MEDIA_WORKER_ACCESS_KEY_ID` and `R2_CREATOR_MEDIA_WORKER_SECRET_ACCESS_KEY` credentials. Restrict these to reading quarantine objects and writing/deleting derivative objects only. The web route credentials and worker credentials must not be shared. A dedicated ClamAV daemon must be configured for at least the application maximum (see `services/creator-media-worker/clamd.conf`) and reachable only on the private worker network. Do not alter the existing milestone-delivery scanner.
+
+Build the worker image from the repository root with `docker build -f services/creator-media-worker/Dockerfile -t njira-creator-media-worker .`. Runtime requirements and initial resource limits are documented in `services/creator-media-worker/README.md`.
+
+This is committed implementation code, not a deployed worker or verified production pipeline. Database migration, worker deployment, ClamAV provisioning, R2 policies, temporary-disk limits, monitoring, integration tests, and rollout gates remain outstanding. Keep uploads disabled until those are complete.
