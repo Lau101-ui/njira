@@ -18,9 +18,20 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     where: { id },
     select: {
       objectKey: true, scanStatus: true,
-      submission: { select: { milestone: { select: { proposal: { select: {
-        creatorUserId: true, brief: { select: { clientId: true, status: true } }
-      } } } } }
+      submission: {
+        select: {
+          milestone: {
+            select: {
+              proposal: {
+                select: {
+                  creatorUserId: true,
+                  brief: { select: { clientId: true, status: true } }
+                }
+              }
+            }
+          }
+        }
+      }
     }
   });
   const project = file?.submission.milestone.proposal;
