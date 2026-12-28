@@ -41,6 +41,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (asset.storageUploadId) {
       await abortCreatorMediaMultipartUpload({ objectKey: asset.originalObjectKey, uploadId: asset.storageUploadId });
     }
+    await deleteCreatorMediaQuarantineObject(asset.originalObjectKey);
     const updated = await prisma.creatorMediaAsset.updateMany({
       where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
       data: {
