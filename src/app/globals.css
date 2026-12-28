@@ -287,3 +287,14 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .creator-specialty{min-height:38px}
 @media(max-width:800px){.creator-discovery{padding:65px 7vw 30px}.discovery-heading{display:block}.discovery-heading>p{margin-top:22px}.creator-search>div{gap:8px}.creator-search button{padding:0 16px}.discovery-results-line{font-size:8px}.creators-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.creators-grid{grid-template-columns:1fr}.creator-tile{min-height:285px}.creator-search input{padding:15px 12px;font-size:12px}.creator-search button{font-size:10px;padding:0 12px}.discovery-results-line{gap:10px}.creators-count{position:static;display:block;margin-top:32px}.creators-hero{padding:80px 7vw 45px}}
+
+/* Client brief history: private workspace records */
+.brief-drafts-panel{margin:34px 0}
+.brief-draft-list{margin-top:30px;border-top:1px solid rgba(16,35,38,.16)}
+.brief-draft-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:25px;padding:23px 0;border-bottom:1px solid rgba(16,35,38,.16)}
+.brief-draft-row>div:first-child>span,.brief-draft-meta{font:9px/1.6 var(--mono);letter-spacing:.04em;color:#829188}
+.brief-draft-row h3{font:500 21px/1.2 var(--display);letter-spacing:-.035em;color:var(--lake);margin:9px 0}
+.brief-draft-row p{max-width:620px;color:#71847b;font:12px/1.8 var(--body);margin:0}
+.brief-draft-meta{display:flex;flex-direction:column;align-items:flex-end;gap:9px;text-align:right}
+.brief-draft-meta strong{font-weight:500;color:#b75e43;letter-spacing:.12em}
+@media(max-width:560px){.brief-draft-row{grid-template-columns:1fr;gap:14px}.brief-draft-meta{align-items:flex-start;text-align:left}}
