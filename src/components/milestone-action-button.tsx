@@ -2,14 +2,24 @@
 
 import { useState } from "react";
 
-export function MilestoneActionButton({ milestoneId, action, label }: { milestoneId: string; action: "START" | "SUBMIT" | "APPROVE" | "REQUEST_REVISION"; label: string }) {
+export function MilestoneActionButton({ milestoneId, action, label }: { milestoneId: string; action: "START" | "APPROVE" | "REQUEST_REVISION"; label: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   async function run() {
-    if ((action === "APPROVE" || action === "REQUEST_REVISION") && !window.confirm(action === "APPROVE" ? "Approve this submitted milestone?" : "Request changes and return this milestone to the creator?")) return;
+    let note = "";
+    if (action === "REQUEST_REVISION") {
+      const value = window.prompt("Describe the changes needed (at least 10 characters):");
+      if (value === null) return;
+      note = value.trim();
+      if (note.length < 10 || note.length > 2000) { setError("Enter a review note between 10 and 2,000 characters."); return; }
+    }
+    if (action === "APPROVE" && !window.confirm("Approve this submitted milestone? This records sign-off only; it does not release funds.")) return;
     setBusy(true); setError("");
     try {
-      const response = await fetch(`/api/milestones/${milestoneId}/progress`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action }) });
+      const response = await fetch(`/api/milestones/${milestoneId}/progress`, {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action, note })
+      });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Could not update milestone.");
       window.location.reload();
