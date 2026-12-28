@@ -1,7 +1,20 @@
 import "server-only";
-import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import {
+  S3Client,
+  PutObjectCommand,
+  HeadObjectCommand,
+  GetObjectCommand,
+  CreateMultipartUploadCommand,
+  UploadPartCommand,
+  ListPartsCommand,
+  CompleteMultipartUploadCommand,
+  AbortMultipartUploadCommand
+} from "@aws-sdk/client-s3";
 import { fileTypeFromBuffer } from "file-type";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+
+export const CREATOR_MEDIA_MULTIPART_PART_SIZE = 16 * 1024 * 1024;
+const PART_URL_TTL_SECONDS = 10 * 60;
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -32,31 +45,98 @@ function getCreatorMediaStorage() {
 
 /** Signs a fixed-size, fixed-content-type PUT to a server-generated quarantine key. */
 export async function createCreatorMediaUploadUrl(input: {
-  objectKey: string;
-  contentType: string;
-  contentLength: number;
-  assetId: string;
+  objectKey: string; contentType: string; contentLength: number; assetId: string;
 }): Promise<{ url: string; expiresIn: number }> {
   const { client, bucket } = getCreatorMediaStorage();
-  const expiresIn = 600;
+  const expiresIn = PART_URL_TTL_SECONDS;
   const command = new PutObjectCommand({
-    Bucket: bucket,
-    Key: input.objectKey,
-    ContentType: input.contentType,
+    Bucket: bucket, Key: input.objectKey, ContentType: input.contentType,
     ContentLength: input.contentLength,
     Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" },
     IfNoneMatch: "*"
   });
-  const url = await getSignedUrl(client, command, { expiresIn });
-  return { url, expiresIn };
+  return { url: await getSignedUrl(client, command, { expiresIn }), expiresIn };
 }
 
-/** Verify the quarantine object without downloading the full original into the Next.js process. */
+/** Starts a server-owned multipart session; only the upload ID is persisted. */
+export async function createCreatorMediaMultipartUpload(input: {
+  objectKey: string; contentType: string; assetId: string;
+}): Promise<string> {
+  const { client, bucket } = getCreatorMediaStorage();
+  const result = await client.send(new CreateMultipartUploadCommand({
+    Bucket: bucket, Key: input.objectKey, ContentType: input.contentType,
+    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" }
+  }));
+  if (!result.UploadId) throw new Error("CREATOR_MEDIA_MULTIPART_START_FAILED");
+  return result.UploadId;
+}
+
+/** Returns a short-lived URL for exactly one part of the server-owned upload. */
+export async function createCreatorMediaPartUploadUrl(input: {
+  objectKey: string; uploadId: string; partNumber: number; contentLength: number;
+}): Promise<{ url: string; expiresIn: number }> {
+  const { client, bucket } = getCreatorMediaStorage();
+  const expiresIn = PART_URL_TTL_SECONDS;
+  const command = new UploadPartCommand({
+    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
+    PartNumber: input.partNumber, ContentLength: input.contentLength
+  });
+  return { url: await getSignedUrl(client, command, { expiresIn }), expiresIn };
+}
+
+/**
+ * Completes only the exact expected part sequence. Parts and ETags are read from R2,
+ * not trusted from the browser. R2 requires equal-sized non-final parts.
+ */
+export async function completeCreatorMediaMultipartUpload(input: {
+  objectKey: string; uploadId: string; expectedSizeBytes: number; assetId: string;
+}): Promise<void> {
+  const { client, bucket } = getCreatorMediaStorage();
+  const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
+  const listed = await client.send(new ListPartsCommand({
+    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
+    MaxParts: 1000
+  }));
+  const parts = listed.Parts ?? [];
+  if (listed.IsTruncated || parts.length !== expectedPartCount) {
+    throw new Error("CREATOR_MEDIA_MULTIPART_PARTS_INCOMPLETE");
+  }
+
+  let totalBytes = 0;
+  const completedParts = [];
+  for (let index = 0; index < expectedPartCount; index += 1) {
+    const part = parts[index];
+    const expectedPartNumber = index + 1;
+    const expectedPartSize = index === expectedPartCount - 1
+      ? input.expectedSizeBytes - CREATOR_MEDIA_MULTIPART_PART_SIZE * index
+      : CREATOR_MEDIA_MULTIPART_PART_SIZE;
+    if (part.PartNumber !== expectedPartNumber || part.Size !== expectedPartSize || !part.ETag) {
+      throw new Error("CREATOR_MEDIA_MULTIPART_PARTS_INVALID");
+    }
+    totalBytes += part.Size;
+    completedParts.push({ ETag: part.ETag, PartNumber: part.PartNumber });
+  }
+  if (totalBytes !== input.expectedSizeBytes) throw new Error("CREATOR_MEDIA_MULTIPART_SIZE_MISMATCH");
+
+  await client.send(new CompleteMultipartUploadCommand({
+    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
+    MultipartUpload: { Parts: completedParts }
+  }));
+}
+
+/** Abort an incomplete multipart session. The caller must verify ownership and token. */
+export async function abortCreatorMediaMultipartUpload(input: {
+  objectKey: string; uploadId: string;
+}): Promise<void> {
+  const { client, bucket } = getCreatorMediaStorage();
+  await client.send(new AbortMultipartUploadCommand({
+    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId
+  }));
+}
+
+/** Verify a completed quarantine object without downloading its full contents in Next.js. */
 export async function inspectCreatorMediaObject(input: {
-  objectKey: string;
-  assetId: string;
-  expectedSizeBytes: number;
-  declaredContentType: string;
+  objectKey: string; assetId: string; expectedSizeBytes: number; declaredContentType: string;
 }): Promise<{ actualSizeBytes: number; detectedContentType: string }> {
   const { client, bucket } = getCreatorMediaStorage();
   const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: input.objectKey }));
