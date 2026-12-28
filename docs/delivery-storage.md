@@ -46,7 +46,8 @@ Required environment variables:
 
 - PDF, JPEG, PNG and WebP only; MIME type is detected from file bytes, not trusted from the browser.
 - Maximum 3 MB per file, 5 files per submission, 4 MB combined.
-- Each file is scanned before it is written to R2.
+- Each file is scanned before it is written to R2; images are re-encoded to strip embedded metadata and are limited to 25 megapixels.
+- Creator submissions are throttled to 10 per 10 minutes per account.
 - Object keys are random and generated server-side; user filenames are metadata only.
 - Only the assigned creator can submit files to an in-progress milestone.
 - Only the project creator and owning client can download files.
@@ -64,7 +65,7 @@ For a new disposable database, generate and review a complete initial migration 
 
 1. Verify the R2 bucket is private and token scope is bucket-limited.
 2. Deploy and independently test the scanner contract with clean, infected, malformed and timeout cases.
-3. Configure the variables in the deployment secret manager, leaving the feature flag false.
+3. Configure the variables in the deployment secret manager, leaving the feature flag false. The gateway scan timeout is six seconds and the application request timeout is eight seconds; verify the full upload completes within the hosting platform's function-duration limit.
 4. Apply the reviewed Prisma migration to staging and verify private object upload, download authorization and cross-account denial.
 5. Test file spoofing, oversized requests, scanner outages, concurrent submissions, expired signed URLs and orphan cleanup.
 6. Enable uploads in staging first. Keep the production feature flag false until security review and deployed end-to-end tests pass.
