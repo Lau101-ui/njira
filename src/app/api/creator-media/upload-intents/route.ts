@@ -107,7 +107,8 @@ export async function POST(request: Request) {
       const uploadToken = randomBytes(32).toString("base64url");
       const uploadIntentTokenHash = createHash("sha256").update(uploadToken).digest("hex");
       const objectKey = `quarantine/creator-media/${user.creatorProfile!.id}/${assetId}/original`;
-      const uploadTtlMs = type === "VIDEO" ? CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS : CREATOR_MEDIA_UPLOAD_TTL_MS;\n      const uploadExpiresAt = new Date(Date.now() + uploadTtlMs);
+      const uploadTtlMs = type === "VIDEO" ? CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS : CREATOR_MEDIA_UPLOAD_TTL_MS;
+      const uploadExpiresAt = new Date(Date.now() + uploadTtlMs);
 
       const asset = await tx.creatorMediaAsset.create({
         data: {
