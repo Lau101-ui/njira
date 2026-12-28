@@ -36,6 +36,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   }
   if (milestone.proposal.creatorUserId !== session.user.id) return NextResponse.json({ error: "Only the assigned creator can submit delivery files." }, { status: 403 });
   if (milestone.status !== "IN_PROGRESS") return NextResponse.json({ error: "Start this milestone before submitting its delivery." }, { status: 409 });
+  const recentSubmissions = await prisma.milestoneSubmission.count({ where: { submittedByUserId: session.user.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } } });
+  if (recentSubmissions >= 10) return NextResponse.json({ error: "You have reached the delivery submission limit. Try again later." }, { status: 429 });
 
   let form: FormData;
   try { form = await request.formData(); } catch { return NextResponse.json({ error: "Invalid upload form." }, { status: 400 }); }
@@ -71,6 +73,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const result = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw\`SELECT pg_advisory_xact_lock(hashtext(\${session.user.id})::bigint)\`;
+      const recent = await tx.milestoneSubmission.count({ where: { submittedByUserId: session.user.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } } });
+      if (recent >= 10) throw new Error("RATE_LIMITED");
       const current = await tx.milestone.findUnique({ where: { id }, select: { status: true } });
       if (current?.status !== "IN_PROGRESS") throw new Error("MILESTONE_STATE_CHANGED");
       const latest = await tx.milestoneSubmission.aggregate({ where: { milestoneId: id }, _max: { revision: true } });
@@ -94,6 +99,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   } catch (error) {
     await Promise.all(uploadedKeys.map((key) => client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key })).catch(() => undefined)));
     if (error instanceof Error && error.message === "MILESTONE_STATE_CHANGED") return NextResponse.json({ error: "This milestone changed. Refresh and try again." }, { status: 409 });
+    if (error instanceof Error && error.message === "RATE_LIMITED") return NextResponse.json({ error: "You have reached the delivery submission limit. Try again later." }, { status: 429 });
     console.error("NJIRA delivery submission failed.");
     return NextResponse.json({ error: "The delivery could not be saved. Please try again." }, { status: 500 });
   }
