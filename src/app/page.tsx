@@ -1,34 +1,106 @@
 import Link from "next/link";
 
 const pathways = [
-  { number: "01", title: "Find creative talent", description: "Discover photographers, filmmakers, designers, developers and other independent creatives.", status: "Explore creator profiles ↗" },
-  { number: "02", title: "Equip your practice", description: "Explore the software, AI services and infrastructure that help creative work move forward.", status: "Explore tools catalogue ↗" },
-  { number: "03", title: "Build something together", description: "A clearer path from a project brief to proposals, delivery and a lasting working relationship.", status: "Workflow in development" }
+  {
+    title: "Find the right people",
+    description: "Meet photographers, filmmakers, designers, developers and independent specialists doing thoughtful work.",
+    href: "/creators",
+    action: "Explore the creative community",
+    className: "route-people",
+  },
+  {
+    title: "Get the tools to make it",
+    description: "Find the software, AI services and digital infrastructure that support the work behind the work.",
+    href: "/tools",
+    action: "Explore the tools directory",
+    className: "route-tools",
+  },
+  {
+    title: "Take an idea further",
+    description: "Move from a clear brief to the right collaborator, a considered proposal and work delivered with confidence.",
+    href: "/sign-up",
+    action: "Start a project",
+    className: "route-projects",
+  },
 ];
+
 export default function HomePage() {
-  return <main>
-    <header className="topbar">
-      <Link className="wordmark" href="/" aria-label="NJIRA home">NJIRA<span>®</span></Link>
-      <span className="topbar-note">A creative ecosystem / Malawi → Everywhere</span>
-      <div className="topbar-links"><Link className="tools-nav-link" href="/login">Sign in</Link><Link className="tools-nav-link" href="/sign-up">Join NJIRA <span aria-hidden="true">↗</span></Link><Link className="tools-nav-link" href="/tools">Tools <span aria-hidden="true">↗</span></Link><Link className="tools-nav-link" href="/creators">Creators <span aria-hidden="true">↗</span></Link><a className="prototype-link" href="/prototype.html">View design prototype <span aria-hidden="true">↗</span></a></div>
-    </header>
-    <section className="hero">
-      <div className="hero-copy">
-        <p className="eyebrow"><span className="pulse" /> THE NEXT CHAPTER OF CREATIVE WORK</p>
-        <h1>Make your<br /><em>way forward.</em></h1>
-        <p className="intro">A connected space for the people who make things happen. Find talent, access the tools of the trade and turn ideas into work.</p>
-        <div className="hero-actions"><a className="primary-action" href="#pathways">Explore the pathways <span>↘</span></a><span className="quiet-note">Built in Malawi. Open to the world.</span></div>
-      </div>
-      <div className="hero-art" aria-hidden="true">
-        <div className="orbit orbit-one" /><div className="orbit orbit-two" /><div className="orbit orbit-three" /><div className="path-line" />
-        <div className="art-core"><span>n</span></div><div className="art-label label-top">CREATIVE ENERGY / 13°59′S</div><div className="art-coordinate">A PATH, NOT A SHORTCUT.</div><div className="art-index">01 — 03</div>
-      </div>
-      <div className="hero-footer"><span>01 / A NEW CREATIVE INFRASTRUCTURE</span><span>SCROLL TO FIND YOUR WAY</span></div>
-    </section>
-    <section className="pathways" id="pathways">
-      <div className="section-heading"><p className="eyebrow">THE NJIRA ECOSYSTEM</p><h2>One place.<br /><em>More possibilities.</em></h2><p className="section-intro">NJIRA is being built as more than a directory. Each pathway is designed to connect to the next, so creative work can move with less friction.</p></div>
-      <div className="pathway-list">{pathways.map(item => <article className="pathway-card" key={item.number}><span className="card-number">{item.number}</span><div><h3>{item.title}</h3><p>{item.description}</p></div><span className="card-status">{item.status}</span>{item.number === "02" ? <Link className="card-arrow" href="/tools" aria-label="Explore the tools catalogue">↗</Link> : item.number === "01" ? <Link className="card-arrow" href="/creators" aria-label="Discover creators">↗</Link> : <span className="card-arrow" aria-hidden="true">↗</span>}</article>)}</div>
-    </section>
-    <footer className="site-footer"><Link className="wordmark" href="/">NJIRA<span>®</span></Link><p>THE PATH IS BEING BUILT.</p><span>© {new Date().getFullYear()} NJIRA</span></footer>
-  </main>;
+  return (
+    <main className="home-v2">
+      <header className="home-nav">
+        <Link className="home-brand" href="/" aria-label="NJIRA home">njira<span>®</span></Link>
+        <p className="home-origin">An independent creative network<br />Rooted in Malawi. Connected everywhere.</p>
+        <nav aria-label="Main navigation">
+          <Link href="/creators">People</Link>
+          <Link href="/tools">Tools</Link>
+          <Link href="/login">Sign in</Link>
+          <Link className="home-join" href="/sign-up">Create an account</Link>
+        </nav>
+      </header>
+
+      <section className="home-opening">
+        <div className="opening-copy">
+          <p className="opening-kicker">For the people who make things happen</p>
+          <h1>Good work<br />needs a <span>way.</span></h1>
+          <p className="opening-description">NJIRA brings creative people, useful tools and new opportunities into one connected place — making it easier to find your people and move your work forward.</p>
+          <div className="opening-links">
+            <Link className="opening-primary" href="/creators">Meet the creative community <span aria-hidden="true">↗</span></Link>
+            <Link className="opening-secondary" href="/tools">Find your tools</Link>
+          </div>
+        </div>
+        <div className="opening-composition" aria-label="Abstract illustration of connected creative paths">
+          <div className="composition-field">
+            <div className="field-contour contour-a" />
+            <div className="field-contour contour-b" />
+            <div className="field-contour contour-c" />
+            <div className="field-spine" />
+            <div className="field-disc"><span>n</span></div>
+            <div className="field-caption">A network in motion</div>
+            <div className="field-coordinate">13° 57′ S<br />33° 47′ E</div>
+          </div>
+          <p className="composition-note">Different disciplines.<br />A shared direction.</p>
+        </div>
+        <div className="opening-bottom"><span>Creative work, with fewer barriers.</span><span>Malawi / Africa / The world</span></div>
+      </section>
+
+      <section className="home-intro">
+        <p className="intro-side">The NJIRA idea</p>
+        <div className="intro-main">
+          <h2>Talent is everywhere.<br /><em>Access should be, too.</em></h2>
+          <p>Finding clients, choosing the right tools and building reliable working relationships can be harder than the creative work itself. NJIRA is being built to bring those pieces closer together — starting here in Malawi.</p>
+        </div>
+      </section>
+
+      <section className="home-pathways" aria-labelledby="pathways-title">
+        <div className="pathways-heading">
+          <p>What comes together here</p>
+          <h2 id="pathways-title">A better route<br />from idea to outcome.</h2>
+        </div>
+        <div className="pathway-stack">
+          {pathways.map((item) => (
+            <article className={`home-pathway ${item.className}`} key={item.title}>
+              <div className="pathway-mark" aria-hidden="true"><span /></div>
+              <div className="pathway-copy">
+                <h3>{item.title}</h3>
+                <p>{item.description}</p>
+              </div>
+              <Link href={item.href} className="pathway-link">{item.action}<span aria-hidden="true">↗</span></Link>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section className="home-closing">
+        <p>For independent minds and ambitious businesses</p>
+        <h2>Make room<br />for what’s next.</h2>
+        <Link href="/sign-up">Find your way with NJIRA <span aria-hidden="true">↗</span></Link>
+      </section>
+
+      <footer className="home-footer">
+        <Link className="home-brand" href="/">njira<span>®</span></Link>
+        <p>Building a more connected creative economy.</p>
+        <span>© {new Date().getFullYear()} NJIRA</span>
+      </footer>
+    </main>
+  );
 }
