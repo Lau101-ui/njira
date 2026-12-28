@@ -73,7 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
 
     const result = await prisma.$transaction(async (tx) => {
-      await tx.$queryRaw\`SELECT pg_advisory_xact_lock(hashtext(\${session.user.id})::bigint)\`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${session.user.id})::bigint)`;
       const recent = await tx.milestoneSubmission.count({ where: { submittedByUserId: session.user.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } } });
       if (recent >= 10) throw new Error("RATE_LIMITED");
       const current = await tx.milestone.findUnique({ where: { id }, select: { status: true } });
