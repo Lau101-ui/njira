@@ -1,0 +1,301 @@
+export type CreatorMediaType = "IMAGE" | "VIDEO" | "PDF";
+
+export type CreatorMediaUploadProgress = {
+  assetId: string;
+  uploadedBytes: number;
+  totalBytes: number;
+  percent: number;
+};
+
+export type CreatorMediaUploadResult = {
+  assetId: string;
+  status: "UPLOADED";
+};
+
+type UploadOptions = {
+  type: CreatorMediaType;
+  projectId?: string | null;
+  onIntentCreated?: (assetId: string) => void;
+  onProgress?: (progress: CreatorMediaUploadProgress) => void;
+  signal?: AbortSignal;
+};
+
+type ApiError = { error?: string };
+
+type SingleIntent = {
+  assetId: string;
+  uploadToken: string;
+  uploadMode: "SINGLE_PUT";
+  uploadUrl: string;
+  headers: Record<string, string>;
+};
+
+type MultipartIntent = {
+  assetId: string;
+  uploadToken: string;
+  uploadMode: "MULTIPART";
+  partSizeBytes: number;
+  partCount: number;
+  partUrlEndpoint: string;
+  completeEndpoint: string;
+  abortEndpoint: string;
+  resumeEndpoint?: string;
+  uploadedPartNumbers?: number[];
+  expectedSizeBytes?: number;
+};
+
+function throwIfAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException("Upload cancelled.", "AbortError");
+}
+
+async function apiRequest<T>(url: string, init: RequestInit = {}): Promise<T> {
+  const response = await fetch(url, { ...init, credentials: "same-origin", cache: "no-store" });
+  const payload = await response.json().catch(() => ({} as ApiError));
+  if (!response.ok) {
+    const message = (payload as ApiError).error ?? `Upload request failed (${response.status}).`;
+    throw new Error(message);
+  }
+  return payload as T;
+}
+
+function putWithProgress(
+  url: string,
+  body: Blob,
+  headers: Record<string, string>,
+  signal: AbortSignal | undefined,
+  onProgress: (loaded: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    let settled = false;
+    const finish = (error?: Error) => {
+      if (settled) return;
+      settled = true;
+      signal?.removeEventListener("abort", abort);
+      if (error) reject(error);
+      else resolve();
+    };
+    const abort = () => {
+      xhr.abort();
+      finish(new DOMException("Upload cancelled.", "AbortError"));
+    };
+    xhr.open("PUT", url);
+    xhr.withCredentials = false;
+    for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable) onProgress(Math.min(event.loaded, body.size));
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress(body.size);
+        finish();
+      } else {
+        finish(new Error(`Storage upload failed (${xhr.status}).`));
+      }
+    };
+    xhr.onerror = () => finish(new Error("Network error while uploading to storage."));
+    xhr.onabort = () => finish(new DOMException("Upload cancelled.", "AbortError"));
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+    else xhr.send(body);
+  });
+}
+
+function wait(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = window.setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    const abort = () => {
+      window.clearTimeout(timer);
+      reject(new DOMException("Upload cancelled.", "AbortError"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+    if (signal?.aborted) abort();
+  });
+}
+
+async function uploadPartWithRetry(input: {
+  assetId: string;
+  token: string;
+  endpoint: string;
+  partNumber: number;
+  part: Blob;
+  signal?: AbortSignal;
+  onBytes: (loaded: number) => void;
+}): Promise<void> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    throwIfAborted(input.signal);
+    try {
+      const signed = await apiRequest<{ data: { uploadUrl: string } }>(
+        input.endpoint.replace("{partNumber}", String(input.partNumber)),
+        {
+          method: "POST",
+          headers: { "x-upload-intent-token": input.token }
+        }
+      );
+      await putWithProgress(
+        signed.data.uploadUrl,
+        input.part,
+        {},
+        input.signal,
+        input.onBytes
+      );
+      return;
+    } catch (error) {
+      lastError = error;
+      if (input.signal?.aborted || (error instanceof DOMException && error.name === "AbortError")) throw error;
+      input.onBytes(0);
+      if (attempt < 3) await wait(500 * (2 ** attempt), input.signal);
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("A video part could not be uploaded.");
+}
+
+function reportProgress(
+  assetId: string,
+  fileSize: number,
+  partSize: number,
+  loadedByPart: Map<number, number>,
+  onProgress?: (progress: CreatorMediaUploadProgress) => void
+) {
+  const uploadedBytes = Math.min(fileSize, [...loadedByPart.values()].reduce((sum, value) => sum + value, 0));
+  onProgress?.({
+    assetId,
+    uploadedBytes,
+    totalBytes: fileSize,
+    percent: fileSize === 0 ? 0 : Math.round((uploadedBytes / fileSize) * 100)
+  });
+}
+
+async function uploadMultipart(
+  file: File,
+  intent: MultipartIntent,
+  signal?: AbortSignal,
+  onProgress?: (progress: CreatorMediaUploadProgress) => void
+): Promise<CreatorMediaUploadResult> {
+  const { assetId, uploadToken, partSizeBytes, partCount, partUrlEndpoint, completeEndpoint } = intent;
+  if (!Number.isSafeInteger(partSizeBytes) || partSizeBytes < 5 * 1024 * 1024
+    || !Number.isSafeInteger(partCount) || partCount < 1
+    || Math.ceil(file.size / partSizeBytes) !== partCount) {
+    throw new Error("The server returned an invalid multipart upload plan.");
+  }
+
+  const loadedByPart = new Map<number, number>();
+  for (const partNumber of intent.uploadedPartNumbers ?? []) {
+    if (Number.isSafeInteger(partNumber) && partNumber >= 1 && partNumber <= partCount) {
+      const start = (partNumber - 1) * partSizeBytes;
+      loadedByPart.set(partNumber, Math.min(partSizeBytes, file.size - start));
+    }
+  }
+  reportProgress(assetId, file.size, partSizeBytes, loadedByPart, onProgress);
+
+  let nextPart = 1;
+  const concurrency = Math.min(3, partCount);
+  const workers = Array.from({ length: concurrency }, async () => {
+    while (true) {
+      throwIfAborted(signal);
+      const partNumber = nextPart;
+      nextPart += 1;
+      if (partNumber > partCount) return;
+      if (loadedByPart.has(partNumber)) continue;
+
+      const start = (partNumber - 1) * partSizeBytes;
+      const end = Math.min(file.size, start + partSizeBytes);
+      const part = file.slice(start, end);
+      loadedByPart.set(partNumber, 0);
+      await uploadPartWithRetry({
+        assetId, token: uploadToken, endpoint: partUrlEndpoint,
+        partNumber, part, signal,
+        onBytes: (loaded) => {
+          loadedByPart.set(partNumber, loaded);
+          reportProgress(assetId, file.size, partSizeBytes, loadedByPart, onProgress);
+        }
+      });
+    }
+  });
+  await Promise.all(workers);
+  throwIfAborted(signal);
+
+  await apiRequest<{ data: CreatorMediaUploadResult }>(completeEndpoint, {
+    method: "POST",
+    headers: { "x-upload-intent-token": uploadToken }
+  });
+  return { assetId, status: "UPLOADED" };
+}
+
+/**
+ * Starts a creator media upload. Video parts are sent directly to R2 with
+ * bounded parallelism and retry; failures leave the intent available to resume.
+ */
+export async function uploadCreatorMediaFile(
+  file: File,
+  options: UploadOptions
+): Promise<CreatorMediaUploadResult> {
+  throwIfAborted(options.signal);
+  const intentResponse = await apiRequest<{ data: SingleIntent | MultipartIntent }>(
+    "/api/creator-media/upload-intents",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID()
+      },
+      body: JSON.stringify({
+        type: options.type,
+        contentType: file.type,
+        sizeBytes: file.size,
+        displayName: file.name,
+        projectId: options.projectId ?? null
+      })
+    }
+  );
+  const intent = intentResponse.data;
+  options.onIntentCreated?.(intent.assetId);
+  throwIfAborted(options.signal);
+
+  if (intent.uploadMode === "MULTIPART") {
+    return uploadMultipart(file, intent, options.signal, options.onProgress);
+  }
+
+  await putWithProgress(
+    intent.uploadUrl,
+    file,
+    intent.headers,
+    options.signal,
+    (loaded) => options.onProgress?.({
+      assetId: intent.assetId,
+      uploadedBytes: loaded,
+      totalBytes: file.size,
+      percent: Math.round((loaded / file.size) * 100)
+    })
+  );
+  await apiRequest<{ data: CreatorMediaUploadResult }>(
+    `/api/creator-media/assets/${intent.assetId}/complete`,
+    { method: "POST", headers: { "x-upload-intent-token": intent.uploadToken } }
+  );
+  return { assetId: intent.assetId, status: "UPLOADED" };
+}
+
+/**
+ * Resumes a video after reload. Keep the asset ID, reselect the same file,
+ * and the server returns a fresh token plus the valid parts already stored.
+ */
+export async function resumeCreatorMediaVideoUpload(
+  file: File,
+  assetId: string,
+  options: Omit<UploadOptions, "type" | "projectId" | "onIntentCreated"> = {}
+): Promise<CreatorMediaUploadResult> {
+  throwIfAborted(options.signal);
+  const response = await apiRequest<{ data: MultipartIntent }>(
+    `/api/creator-media/assets/${encodeURIComponent(assetId)}/resume`,
+    { method: "POST" }
+  );
+  const intent = response.data;
+  if (intent.expectedSizeBytes !== undefined && intent.expectedSizeBytes !== file.size) {
+    throw new Error("The selected file size does not match the original upload.");
+  }
+  return uploadMultipart(file, intent, options.signal, options.onProgress);
+}
