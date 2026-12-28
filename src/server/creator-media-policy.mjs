@@ -10,7 +10,7 @@ export const CREATOR_MEDIA_PROJECT_LIMITS = Object.freeze({
   total: 23
 });
 
-export const CREATOR_MEDIA_UPLOAD_TTL_MS = 15 * 60 * 1000;
+export const CREATOR_MEDIA_UPLOAD_TTL_MS = 15 * 60 * 1000;\n\nexport const CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES = 16 * 1024 * 1024;\n\nexport function getCreatorMediaMultipartPartCount(expectedSizeBytes) {\n  if (!Number.isSafeInteger(expectedSizeBytes) || expectedSizeBytes <= 0) return 0;\n  return Math.ceil(expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES);\n}\n\nexport function getCreatorMediaMultipartPartSize(expectedSizeBytes, partNumber) {\n  const partCount = getCreatorMediaMultipartPartCount(expectedSizeBytes);\n  if (!partCount || !Number.isSafeInteger(partNumber) || partNumber < 1 || partNumber > partCount) return 0;\n  return partNumber === partCount\n    ? expectedSizeBytes - CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES * (partNumber - 1)\n    : CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES;\n}
 
 const MIME_BY_TYPE = Object.freeze({
   IMAGE: new Set(["image/jpeg", "image/png", "image/webp", "image/avif"]),
