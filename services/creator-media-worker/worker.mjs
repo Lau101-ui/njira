@@ -139,7 +139,8 @@ async function createVideoDerivatives(inputPath, directory) {
   const video = probe.streams?.find((stream) => stream.codec_type === "video");
   const duration = Number(probe.format?.duration || 0);
   if (!video || !Number.isFinite(duration) || duration <= 0 || duration > 600
-    || video.width > 3840 || video.height > 2160) throw new Error("VIDEO_PROFILE_UNSUPPORTED");
+    || !Number.isFinite(video.width) || !Number.isFinite(video.height)
+    || video.width <= 0 || video.height <= 0 || video.width > 3840 || video.height > 2160) throw new Error("VIDEO_PROFILE_UNSUPPORTED");
   const outputPath = join(directory, "playback.mp4");
   await run("ffmpeg", [
     "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?",
@@ -147,6 +148,8 @@ async function createVideoDerivatives(inputPath, directory) {
     "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
     "-movflags", "+faststart", "-fs", "120M", outputPath
   ], 20 * 60_000);
+  const outputInfo = await stat(outputPath);
+  if (outputInfo.size > 120 * 1024 * 1024) throw new Error("VIDEO_OUTPUT_TOO_LARGE");
   const poster = join(directory, "poster.webp");
   await run("ffmpeg", ["-nostdin", "-v", "error", "-ss", "1", "-i", inputPath, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-y", poster], 60_000);
   return [
@@ -226,10 +229,11 @@ async function processAsset(asset) {
   } catch (error) {
     await Promise.all(uploadedDerivativeKeys.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key })).catch(() => undefined)));
     const code = error instanceof Error ? error.message.slice(0, 100) : "PROCESSING_FAILED";
-    const infected = code === "MALWARE_DETECTED";
+    const rejectedCodes = new Set(["MALWARE_DETECTED", "CREATOR_MEDIA_SIGNATURE_MISMATCH", "CREATOR_MEDIA_SIZE_MISMATCH", "FILE_TOO_LARGE", "IMAGE_DIMENSIONS_INVALID", "VIDEO_PROFILE_UNSUPPORTED", "VIDEO_OUTPUT_TOO_LARGE", "PDF_PARSE_FAILED"]);
+    const rejected = rejectedCodes.has(code);
     await prisma.creatorMediaAsset.updateMany({
       where: { id: asset.id, status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] } },
-      data: { status: infected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: infected ? "MALWARE_DETECTED" : undefined, processingErrorCode: infected ? null : code }
+      data: { status: rejected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: rejected ? code : undefined, processingErrorCode: rejected ? null : code }
     });
     console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
   } finally {
