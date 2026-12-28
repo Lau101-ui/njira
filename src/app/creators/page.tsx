@@ -44,7 +44,7 @@ export default async function CreatorsPage({ searchParams }: { searchParams: Sea
       <span className="creators-count">{String(creators.length).padStart(2,"0")} / PROFILES SHOWN</span>
     </section>
     <section className="creator-discovery">
-      <div className="discovery-heading"><div><span>THE DIRECTORY</span><h2>Start with what<br/>you need.</h2></div><p>Search by a person's name, discipline, service or location. Only active public services are included.</p></div>
+      <div className="discovery-heading"><div><span>THE DIRECTORY</span><h2>Start with what<br/>you need.</h2></div><p>Search by a person&apos;s name, discipline, service or location. Only active public services are included.</p></div>
       <form className="creator-search" action="/creators" method="get" role="search">
         <label htmlFor="creator-query">Search the creative network</label>
         <div><input id="creator-query" name="q" type="search" maxLength={80} placeholder="Try filmmaker, designer, Lilongwe…" defaultValue={query}/><button type="submit">Search <span aria-hidden="true">↗</span></button></div>
