@@ -74,6 +74,11 @@ export async function POST(request: Request) {
         where: { creatorId_idempotencyKey: { creatorId: user.creatorProfile!.id, idempotencyKey } },
         select: { id: true, type: true, declaredContentType: true, expectedSizeBytes: true, displayName: true, projectId: true, status: true }
       });
+      const recentIntents = await tx.creatorMediaAsset.count({
+        where: { creatorId: user.creatorProfile!.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }
+      });
+      if (recentIntents >= 20) throw new Error("CREATOR_MEDIA_RATE_LIMITED");
+
       if (existing) {
         const samePayload = existing.type === type
           && existing.declaredContentType === contentType
@@ -155,6 +160,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "IDEMPOTENCY_CONFLICT") return jsonError("This idempotency key was already used with different upload details.", 409);
     if (error instanceof Error && error.message === "IDEMPOTENCY_REPLAY") return jsonError("This upload intent already exists. Use a new idempotency key to start another upload.", 409);
     if (error instanceof Error && error.message === "PROJECT_MEDIA_LIMIT_REACHED") return jsonError("This portfolio project has reached its media limit.", 409);
+    if (error instanceof Error && error.message === "CREATOR_MEDIA_RATE_LIMITED") return jsonError("Too many upload intents were created. Try again later.", 429);
     console.error("NJIRA creator media upload intent creation failed.");
     return jsonError("A secure upload intent could not be created.", 503);
   }
