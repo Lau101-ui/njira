@@ -49,8 +49,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await completeCreatorMediaMultipartUpload({
         objectKey: asset.originalObjectKey,
         uploadId: asset.storageUploadId,
-        expectedSizeBytes,
-        assetId: asset.id
+        expectedSizeBytes
       });
     }
     const inspected = await inspectCreatorMediaObject({
