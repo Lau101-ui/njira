@@ -160,7 +160,8 @@ async function createVideoDerivatives(inputPath, directory) {
 
 async function createPdfDerivative(inputPath, directory) {
   const info = await run("pdfinfo", ["-f", "1", "-l", "1", inputPath], 20_000);
-  if (!/Pages:\s+\d+/.test(info)) throw new Error("PDF_PARSE_FAILED");
+  const pageMatch = info.match(/Pages:\s+(\d+)/);
+  if (!pageMatch || Number(pageMatch[1]) < 1 || Number(pageMatch[1]) > 1000) throw new Error("PDF_PARSE_FAILED");
   const prefix = join(directory, "pdf-preview");
   await run("pdftoppm", ["-f", "1", "-l", "1", "-singlefile", "-scale-to", "1600", "-png", inputPath, prefix], 60_000);
   const pngPath = `${prefix}.png`;
