@@ -12,8 +12,9 @@ import {
 } from "@aws-sdk/client-s3";
 import { fileTypeFromBuffer } from "file-type";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES } from "@/server/creator-media-policy.mjs";
 
-export const CREATOR_MEDIA_MULTIPART_PART_SIZE = 16 * 1024 * 1024;
+export const CREATOR_MEDIA_MULTIPART_PART_SIZE = CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES;
 const PART_URL_TTL_SECONDS = 10 * 60;
 
 function required(name: string): string {
