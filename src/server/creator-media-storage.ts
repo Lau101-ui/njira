@@ -125,6 +125,28 @@ export async function completeCreatorMediaMultipartUpload(input: {
   }));
 }
 
+/** List only fully uploaded parts whose sizes match the expected fixed-size layout. */
+export async function listCreatorMediaMultipartParts(input: {
+  objectKey: string; uploadId: string; expectedSizeBytes: number;
+}): Promise<number[]> {
+  const { client, bucket } = getCreatorMediaStorage();
+  const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
+  const listed = await client.send(new ListPartsCommand({
+    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId, MaxParts: 1000
+  }));
+  if (listed.IsTruncated) throw new Error("CREATOR_MEDIA_MULTIPART_PART_LIST_TRUNCATED");
+  const completed: number[] = [];
+  for (const part of listed.Parts ?? []) {
+    const number = part.PartNumber;
+    if (!number || number < 1 || number > expectedPartCount) continue;
+    const expectedSize = number === expectedPartCount
+      ? input.expectedSizeBytes - CREATOR_MEDIA_MULTIPART_PART_SIZE * (number - 1)
+      : CREATOR_MEDIA_MULTIPART_PART_SIZE;
+    if (part.Size === expectedSize && part.ETag) completed.push(number);
+  }
+  return completed.sort((a, b) => a - b);
+}
+
 /** Abort an incomplete multipart session. The caller must verify ownership and token. */
 export async function abortCreatorMediaMultipartUpload(input: {
   objectKey: string; uploadId: string;
