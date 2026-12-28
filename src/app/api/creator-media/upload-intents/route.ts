@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
-import { createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
+import { abortCreatorMediaMultipartUpload, createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
 import { validateCreatorMediaUpload, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
@@ -61,7 +61,7 @@ export async function POST(request: Request) {
     if (!project) return jsonError("Portfolio project not found.", 404);
   }
 
-  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;
+  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;\n  let multipartUploadId: string | undefined;
   try {
     created = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.creatorProfile!.id})::bigint)`;
@@ -137,7 +137,7 @@ export async function POST(request: Request) {
       });
       const stored = await prisma.creatorMediaAsset.updateMany({
         where: { id: created.asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
-        data: { storageUploadId: uploadId }
+        data: { storageUploadId: multipartUploadId }
       });
       if (stored.count !== 1) {
         await prisma.creatorMediaAsset.deleteMany({ where: { id: created.asset.id, status: "INITIATED" } });
