@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CREATOR_MEDIA_LIMITS,
+  CREATOR_MEDIA_LIMITS,\n  CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS,
   validateCreatorMediaUpload,
   validateCreatorProjectMediaCounts,
   canTransitionCreatorMediaStatus,
@@ -57,4 +57,8 @@ test("rejects invalid multipart sizes and part numbers", () => {
   assert.equal(getCreatorMediaMultipartPartCount(Number.MAX_SAFE_INTEGER + 1), 0);
   assert.equal(getCreatorMediaMultipartPartSize(10 * 1024 * 1024, 0), 0);
   assert.equal(getCreatorMediaMultipartPartSize(10 * 1024 * 1024, 3), 0);
+});
+
+test("keeps resumable video intents open for a day on slower connections", () => {
+  assert.equal(CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS, 24 * 60 * 60 * 1000);
 });
