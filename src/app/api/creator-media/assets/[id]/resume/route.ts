@@ -63,6 +63,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     return NextResponse.json({
       data: {
         assetId: asset.id,
+        expectedSizeBytes,
         uploadToken,
         uploadMode: "MULTIPART",
         partSizeBytes: CREATOR_MEDIA_MULTIPART_PART_SIZE,
