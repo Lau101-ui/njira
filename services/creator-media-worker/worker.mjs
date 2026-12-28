@@ -143,7 +143,7 @@ async function createVideoDerivatives(inputPath, directory) {
   const outputPath = join(directory, "playback.mp4");
   await run("ffmpeg", [
     "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?",
-    "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
+    "-filter_threads", "1", "-threads", "2", "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
     "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
     "-movflags", "+faststart", "-fs", "120M", outputPath
   ], 20 * 60_000);
@@ -159,8 +159,10 @@ async function createPdfDerivative(inputPath, directory) {
   const info = await run("pdfinfo", ["-f", "1", "-l", "1", inputPath], 20_000);
   if (!/Pages:\s+\d+/.test(info)) throw new Error("PDF_PARSE_FAILED");
   const prefix = join(directory, "pdf-preview");
-  await run("pdftoppm", ["-f", "1", "-l", "1", "-singlefile", "-scale-to", "1600", "-webp", inputPath, prefix], 60_000);
+  await run("pdftoppm", ["-f", "1", "-l", "1", "-singlefile", "-scale-to", "1600", "-png", inputPath, prefix], 60_000);
+  const pngPath = `${prefix}.png`;
   const path = `${prefix}.webp`;
+  await sharp(pngPath, { limitInputPixels: 30_000_000 }).webp({ quality: 82 }).toFile(path);
   return [{ variant: "preview", path, contentType: "image/webp" }];
 }
 
