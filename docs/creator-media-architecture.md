@@ -4,7 +4,7 @@
 
 Creator portfolio media and project showcase previews are a separate product capability from private milestone delivery. Do not apply the milestone-delivery endpoint's 3 MB per-file / 4 MB aggregate limits to portfolio media.
 
-This document defines the implementation boundary and rollout contract. The Prisma metadata foundation, direct single-PUT upload-intent/completion routes, and an isolated asynchronous processing worker now exist in the feature branch. Multipart video upload orchestration, deployment, public derivative delivery, and production verification remain outstanding.
+This document defines the implementation boundary and rollout contract. The Prisma metadata foundation, direct single-PUT uploads, authenticated multipart video orchestration, completion/abort routes, and an isolated asynchronous processing worker now exist in the feature branch. Deployment, public derivative delivery, integration testing against a provisioned R2 bucket, and production verification remain outstanding.
 
 ## Media classes
 
@@ -32,7 +32,7 @@ Use a separate private R2 bucket (preferred) or a strictly isolated prefix and I
 
 1. Authenticated creator requests an upload intent from NJIRA.
 2. Server verifies active account, creator ownership of the target portfolio/project, allowed media class, declared size, quota, and rate limit. The server generates the object key; never accept a client-supplied storage key.
-3. For images and PDFs, issue a short-lived presigned PUT URL for a quarantine object. For large videos, use S3 multipart upload: create the multipart session server-side, sign only the permitted part operations, enforce part count and declared total size, and complete/abort only through authenticated server routes.
+3. For images and PDFs, issue a short-lived presigned PUT URL for a quarantine object. For videos, create the S3 multipart session server-side and issue short-lived URLs for fixed-size parts only. The current policy uses 16 MiB parts (up to 32 parts for a 500 MiB video); all non-final parts must match that size. The server checks R2 ListParts results and exact total bytes before completing the upload. Completion and abort are authenticated server operations.
 4. The browser uploads bytes directly to R2. Large files must not be proxied through a Next.js/Vercel function.
 5. Client reports completion. Server verifies the object exists, actual byte size, multipart state, and checksum where available. Declared MIME and browser filename are untrusted.
 6. Keep the object quarantined and unavailable to public pages until validation and malware scanning succeed.
@@ -125,3 +125,19 @@ The worker uses separate `R2_CREATOR_MEDIA_WORKER_ACCESS_KEY_ID` and `R2_CREATOR
 Build the worker image from the repository root with `docker build -f services/creator-media-worker/Dockerfile -t njira-creator-media-worker .`. Runtime requirements and initial resource limits are documented in `services/creator-media-worker/README.md`.
 
 This is committed implementation code, not a deployed worker or verified production pipeline. Database migration, worker deployment, ClamAV provisioning, R2 policies, temporary-disk limits, monitoring, integration tests, and rollout gates remain outstanding. Keep uploads disabled until those are complete.
+
+
+## Resumable video upload implementation
+
+The feature branch now implements the multipart control plane for videos:
+
+- `POST /api/creator-media/upload-intents` creates the asset and an R2 multipart session. The browser receives the asset ID, one-time upload token, fixed part size/count, and the server URL template; it never receives the storage upload ID or bucket/key.
+- `POST /api/creator-media/assets/{id}/parts/{partNumber}/url` verifies the active creator, asset ownership, one-time token, expiry, and valid part range before signing one `UploadPart` request.
+- The browser uploads each part directly to R2 using the signed URL. A failed part can be uploaded again using a newly issued URL for the same part number.
+- `POST /api/creator-media/assets/{id}/complete` lists parts directly from R2, requires a complete sequential part set with the exact expected sizes, completes the multipart session, then independently checks object metadata, total size, and a file-signature sample before moving the asset to `UPLOADED`.
+- `POST /api/creator-media/assets/{id}/abort` aborts an unfinished multipart session after the same creator and token checks.
+- Part URLs are short-lived bearer capabilities. Never log or expose them. The browser must retain the one-time upload token until completion or abort.
+
+The 500 MiB maximum is split into 32 parts of 16 MiB, with the final part 8 MiB. R2 requires non-final parts to be at least 5 MiB and requires uniform non-final part sizes. R2's documented default lifecycle aborts incomplete multipart uploads after seven days; configure a shorter lifecycle rule if operationally appropriate. Application-level intent expiry remains 15 minutes, and the API refuses new part URLs after expiry.
+
+This implementation is code in the feature branch, not a claim of successful live R2 uploads. Before enabling it, test presigned `UploadPart` requests from the actual browser origin, ensure bucket CORS permits the NJIRA origin and required request headers, verify R2 ETag exposure/response behavior, test interrupted/retried parts and abort/expiry, and confirm the configured R2 credentials can create/list/complete/abort multipart sessions. The completion route obtains ETags from R2 itself rather than trusting browser-supplied values.
