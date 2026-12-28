@@ -16,6 +16,7 @@ type UploadOptions = {
   type: CreatorMediaType;
   projectId?: string | null;
   onIntentCreated?: (assetId: string) => void;
+  onUploadToken?: (assetId: string, uploadToken: string) => void;
   onProgress?: (progress: CreatorMediaUploadProgress) => void;
   signal?: AbortSignal;
 };
@@ -252,6 +253,7 @@ export async function uploadCreatorMediaFile(
   );
   const intent = intentResponse.data;
   options.onIntentCreated?.(intent.assetId);
+  options.onUploadToken?.(intent.assetId, intent.uploadToken);
   throwIfAborted(options.signal);
 
   if (intent.uploadMode === "MULTIPART") {
@@ -292,6 +294,7 @@ export async function resumeCreatorMediaVideoUpload(
     { method: "POST" }
   );
   const intent = response.data;
+  options.onUploadToken?.(intent.assetId, intent.uploadToken);
   if (intent.expectedSizeBytes !== undefined && intent.expectedSizeBytes !== file.size) {
     throw new Error("The selected file size does not match the original upload.");
   }
