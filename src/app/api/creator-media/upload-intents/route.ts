@@ -144,7 +144,7 @@ export async function POST(request: Request) {
         uploadToken: created.uploadToken,
         uploadUrl: signed.url,
         method: "PUT",
-        headers: { "Content-Type": contentType },
+        headers: { "Content-Type": contentType, "If-None-Match": "*" },
         expiresAt: created.asset.uploadExpiresAt.toISOString(),
         urlExpiresInSeconds: signed.expiresIn,
         status: "INITIATED"
