@@ -90,7 +90,8 @@ export async function POST(request: Request) {
           by: ["type"],
           where: {
             projectId,
-            status: { in: ["INITIATED", "UPLOADED", "QUARANTINED", "SCANNING", "PROCESSING", "READY"] }
+            status: { in: ["INITIATED", "UPLOADED", "QUARANTINED", "SCANNING", "PROCESSING", "READY"] },
+            OR: [{ status: { not: "INITIATED" } }, { uploadExpiresAt: { gt: new Date() } }]
           },
           _count: { _all: true }
         });
