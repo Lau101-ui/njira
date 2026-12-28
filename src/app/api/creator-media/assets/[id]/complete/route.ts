@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
-import { creatorMediaStorageEnabled, inspectCreatorMediaObject } from "@/server/creator-media-storage";
+import { completeCreatorMediaMultipartUpload, creatorMediaStorageEnabled, inspectCreatorMediaObject } from "@/server/creator-media-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     where: { id, creatorId: user.creatorProfile.id },
     select: {
       id: true, status: true, originalObjectKey: true, uploadIntentTokenHash: true,
-      expectedSizeBytes: true, declaredContentType: true, uploadExpiresAt: true
+      expectedSizeBytes: true, declaredContentType: true, uploadExpiresAt: true, storageUploadId: true
     }
   });
   if (!asset) return fail("Upload intent not found.", 404);
@@ -44,10 +44,19 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (asset.uploadExpiresAt.getTime() <= Date.now()) return fail("This upload intent has expired.", 410);
 
   try {
+    const expectedSizeBytes = Number(asset.expectedSizeBytes);
+    if (asset.storageUploadId) {
+      await completeCreatorMediaMultipartUpload({
+        objectKey: asset.originalObjectKey,
+        uploadId: asset.storageUploadId,
+        expectedSizeBytes,
+        assetId: asset.id
+      });
+    }
     const inspected = await inspectCreatorMediaObject({
       objectKey: asset.originalObjectKey,
       assetId: asset.id,
-      expectedSizeBytes: Number(asset.expectedSizeBytes),
+      expectedSizeBytes,
       declaredContentType: asset.declaredContentType
     });
     const updated = await prisma.creatorMediaAsset.updateMany({
@@ -57,13 +66,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         actualSizeBytes: BigInt(inspected.actualSizeBytes),
         detectedContentType: inspected.detectedContentType,
         uploadedAt: new Date(),
-        uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
+        uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex"),
+        storageUploadId: null
       }
     });
     if (updated.count !== 1) return fail("This upload intent changed or expired. Refresh and try again.", 409);
     return NextResponse.json({ data: { assetId: asset.id, status: "UPLOADED" } });
   } catch (error) {
     const code = error instanceof Error ? error.message : "";
+    if (code === "CREATOR_MEDIA_MULTIPART_PARTS_INCOMPLETE" || code === "CREATOR_MEDIA_MULTIPART_PARTS_INVALID") {
+      return fail("The video is missing valid upload parts. Retry missing parts and complete again.", 409);
+    }
     if (code === "CREATOR_MEDIA_SIZE_MISMATCH" || code === "CREATOR_MEDIA_OBJECT_MISMATCH"
       || code === "CREATOR_MEDIA_CONTENT_TYPE_MISMATCH" || code === "CREATOR_MEDIA_SIGNATURE_MISMATCH"
       || code === "CREATOR_MEDIA_EMPTY_OBJECT") {
