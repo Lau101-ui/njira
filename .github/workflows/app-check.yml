@@ -27,6 +27,7 @@ jobs:
       - name: Dependency vulnerability report
         run: npm audit --audit-level=high
       - run: npm run test:scanner
+      - run: npm run test:creator-media
       - run: npm run db:validate
       - run: npm run typecheck
       - run: npm run lint
