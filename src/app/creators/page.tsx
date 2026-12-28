@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Route } from "next";
 import { prisma } from "@/server/db";
 
 export const dynamic = "force-dynamic";
@@ -53,7 +54,7 @@ export default async function CreatorsPage({ searchParams }: { searchParams: Sea
       <div className="discovery-results-line"><span>{query ? `RESULTS FOR “${query}”` : "AVAILABLE ON NJIRA"}</span><span>UP TO 48 PROFILES</span></div>
     </section>
     <section className="creators-grid-wrap">
-      {creators.length ? <div className="creators-grid">{creators.map((creator,i)=><Link className="creator-tile" href={"/creators/"+encodeURIComponent(creator.handle)} key={creator.handle}>
+      {creators.length ? <div className="creators-grid">{creators.map((creator,i)=><Link className="creator-tile" href={(`/creators/${encodeURIComponent(creator.handle)}`) as Route} key={creator.handle}>
         <div className="creator-tile-index"><span>{String(i+1).padStart(2,"0")} / {creator.countryCode}</span>{creator.isVerified&&<span className="creator-verified-label">VERIFIED</span>}</div>
         <div className="creator-monogram">{creator.displayName.trim().charAt(0).toUpperCase()}</div>
         <h2>{creator.displayName}{creator.isVerified&&<span className="verified-mark" aria-label="Verified creator"> ✓</span>}</h2>
