@@ -1,5 +1,6 @@
 import "server-only";
-import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, PutObjectCommand, HeadObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { fileTypeFromBuffer } from "file-type";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
 function required(name: string): string {
@@ -47,4 +48,29 @@ export async function createCreatorMediaUploadUrl(input: {
   });
   const url = await getSignedUrl(client, command, { expiresIn });
   return { url, expiresIn };
+}
+
+/** Verify the quarantine object without downloading the full original into the Next.js process. */
+export async function inspectCreatorMediaObject(input: {
+  objectKey: string;
+  assetId: string;
+  expectedSizeBytes: number;
+  declaredContentType: string;
+}): Promise<{ actualSizeBytes: number; detectedContentType: string }> {
+  const { client, bucket } = getCreatorMediaStorage();
+  const head = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: input.objectKey }));
+  if (head.ContentLength !== input.expectedSizeBytes) throw new Error("CREATOR_MEDIA_SIZE_MISMATCH");
+  if (head.Metadata?.assetid !== input.assetId) throw new Error("CREATOR_MEDIA_OBJECT_MISMATCH");
+  if (head.ContentType !== input.declaredContentType) throw new Error("CREATOR_MEDIA_CONTENT_TYPE_MISMATCH");
+
+  const sample = await client.send(new GetObjectCommand({
+    Bucket: bucket, Key: input.objectKey, Range: "bytes=0-8191"
+  }));
+  if (!sample.Body) throw new Error("CREATOR_MEDIA_EMPTY_OBJECT");
+  const bytes = await sample.Body.transformToByteArray();
+  const detected = await fileTypeFromBuffer(bytes);
+  if (!detected || detected.mime !== input.declaredContentType) {
+    throw new Error("CREATOR_MEDIA_SIGNATURE_MISMATCH");
+  }
+  return { actualSizeBytes: head.ContentLength, detectedContentType: detected.mime };
 }
