@@ -38,3 +38,20 @@ test("allows only explicit safe processing transitions", () => {
   assert.equal(canTransitionCreatorMediaStatus("REJECTED", "READY"), false);
   assert.equal(canTransitionCreatorMediaStatus("READY", "SCANNING"), false);
 });
+
+test("splits a 500 MiB video into equal resumable parts with a valid final part", () => {
+  const size = CREATOR_MEDIA_LIMITS.VIDEO;
+  const count = getCreatorMediaMultipartPartCount(size);
+  assert.equal(count, 32);
+  assert.equal(getCreatorMediaMultipartPartSize(size, 1), CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES);
+  assert.equal(getCreatorMediaMultipartPartSize(size, 31), CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES);
+  assert.equal(getCreatorMediaMultipartPartSize(size, 32), 8 * 1024 * 1024);
+  assert.equal(getCreatorMediaMultipartPartSize(size, 33), 0);
+});
+
+test("rejects invalid multipart sizes and part numbers", () => {
+  assert.equal(getCreatorMediaMultipartPartCount(0), 0);
+  assert.equal(getCreatorMediaMultipartPartCount(Number.MAX_SAFE_INTEGER + 1), 0);
+  assert.equal(getCreatorMediaMultipartPartSize(10 * 1024 * 1024, 0), 0);
+  assert.equal(getCreatorMediaMultipartPartSize(10 * 1024 * 1024, 3), 0);
+});
