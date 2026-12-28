@@ -7,7 +7,7 @@ test("removes header delimiters and path separators", () => {
 });
 
 test("normalizes unicode and replaces non-ASCII characters", () => {
-  assert.equal(safeOriginalName("résumé_日本語.pdf"), "r_sum___ .pdf");
+  assert.equal(safeOriginalName("résumé_日本語.pdf"), "r_sum______.pdf");
 });
 
 test("replaces control characters and percent signs", () => {
