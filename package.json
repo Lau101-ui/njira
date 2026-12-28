@@ -12,7 +12,8 @@
     "db:validate": "prisma validate",
     "postinstall": "prisma generate",
     "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs src/server/delivery-access.test.mjs",
-    "test:creator-media": "node --test src/server/creator-media-policy.test.mjs"
+    "test:creator-media": "node --test src/server/creator-media-policy.test.mjs",
+    "worker:creator-media": "node services/creator-media-worker/worker.mjs"
   },
   "dependencies": {
     "next": "^15.5.31",
