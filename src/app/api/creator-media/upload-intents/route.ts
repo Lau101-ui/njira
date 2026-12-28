@@ -61,7 +61,8 @@ export async function POST(request: Request) {
     if (!project) return jsonError("Portfolio project not found.", 404);
   }
 
-  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;\n  let multipartUploadId: string | undefined;
+  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;
+  let multipartUploadId: string | undefined;
   try {
     created = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.creatorProfile!.id})::bigint)`;
@@ -132,7 +133,7 @@ export async function POST(request: Request) {
     // Videos use multipart upload so interrupted transfers can resume by retrying
     // only failed parts. Images and PDFs keep the simpler conditional single PUT.
     if (type === "VIDEO") {
-      const uploadId = await createCreatorMediaMultipartUpload({
+      multipartUploadId = await createCreatorMediaMultipartUpload({
         objectKey: created.objectKey, contentType, assetId: created.asset.id
       });
       const stored = await prisma.creatorMediaAsset.updateMany({
@@ -169,6 +170,9 @@ export async function POST(request: Request) {
       }
     }, { status: 201 });
   } catch (error) {
+    if (multipartUploadId && created?.objectKey) {
+      await abortCreatorMediaMultipartUpload({ objectKey: created.objectKey, uploadId: multipartUploadId }).catch(() => undefined);
+    }
     if (created?.asset.id) {
       await prisma.creatorMediaAsset.deleteMany({ where: { id: created.asset.id, status: "INITIATED" } }).catch(() => undefined);
     }
