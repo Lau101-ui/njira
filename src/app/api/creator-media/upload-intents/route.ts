@@ -61,10 +61,6 @@ export async function POST(request: Request) {
     if (!project) return jsonError("Portfolio project not found.", 404);
   }
 
-  const payloadFingerprint = createHash("sha256").update(JSON.stringify({
-    type, contentType, expectedSizeBytes, displayName, projectId
-  })).digest("hex");
-
   let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;
   try {
     created = await prisma.$transaction(async (tx) => {
@@ -139,8 +135,8 @@ export async function POST(request: Request) {
       assetId: created.asset.id
     });
 
-    // The raw one-time token is deliberately not persisted or returned: upload completion
-    // will use an authenticated ownership check, not a reusable bearer capability.
+    // The one-time token is returned once; only its hash is stored. Completion also
+    // requires the authenticated owner session and independently verifies the R2 object.
     return NextResponse.json({
       data: {
         assetId: created.asset.id,
