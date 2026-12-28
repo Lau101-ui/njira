@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Route } from "next";
 
 const pathways = [
   {
@@ -85,7 +86,7 @@ export default function HomePage() {
                 <h3>{item.title}</h3>
                 <p>{item.description}</p>
               </div>
-              <Link href={item.href} className="pathway-link">{item.action}<span aria-hidden="true">↗</span></Link>
+              <Link href={item.href as Route} className="pathway-link">{item.action}<span aria-hidden="true">↗</span></Link>
             </article>
           ))}
         </div>
