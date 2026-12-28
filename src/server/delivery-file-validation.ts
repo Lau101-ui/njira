@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { safeOriginalName } from "./delivery-filename.mjs";
 
 const MAX_FILE_BYTES = 3 * 1024 * 1024;
 const ALLOWED_TYPES = new Map([
@@ -16,17 +17,6 @@ export type CheckedDeliveryFile = {
   bytes: Buffer;
   sha256: string;
 };
-
-export function safeOriginalName(value: string): string {
-  const base = value.normalize("NFKC")
-    .replaceAll("/", "_")
-    .replaceAll("\\", "_")
-    .replace(/[\u0000-\u001f\u007f]/g, "_")
-    .replace(/[^a-zA-Z0-9._ -]/g, "_")
-    .trim()
-    .slice(0, 120);
-  return base && base !== "." && base !== ".." ? base : "delivery-file";
-}
 
 export async function inspectDeliveryFile(file: File): Promise<CheckedDeliveryFile> {
   if (!file.size || file.size > MAX_FILE_BYTES) throw new Error("Each file must be between 1 byte and 3 MB.");
