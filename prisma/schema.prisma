@@ -415,6 +415,8 @@ model CreatorProfile {
   reviews         Review[] @relation("CreatorReviews")
   connectAccount  CreatorPaymentAccount?
   payouts         Payout[]
+  portfolioProjects CreatorPortfolioProject[]
+  mediaAssets      CreatorMediaAsset[]
 }
 
 model Category {
@@ -988,8 +990,10 @@ model CreatorMediaAsset {
   projectId           String?
   type                CreatorMediaType
   status              CreatorMediaStatus    @default(INITIATED)
-  visibility          CreatorMediaVisibility @default(PUBLIC)
+  visibility          CreatorMediaVisibility @default(PRIVATE)
   originalObjectKey   String                @unique
+  uploadIntentTokenHash String              @unique
+  idempotencyKey      String?
   displayName         String
   declaredContentType String
   detectedContentType String?
@@ -1009,6 +1013,7 @@ model CreatorMediaAsset {
   project             CreatorPortfolioProject? @relation(fields: [projectId], references: [id], onDelete: SetNull)
   derivatives         CreatorMediaDerivative[]
 
+  @@unique([creatorId, idempotencyKey])
   @@index([creatorId, status, createdAt])
   @@index([projectId, status])
   @@index([status, uploadExpiresAt])
