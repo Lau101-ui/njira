@@ -5,7 +5,7 @@ on:
     paths: ["src/**","prisma/**","services/malware-scanner/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
   push:
     branches: [main, feature/creator-tools-commerce]
-    paths: ["src/**","services/malware-scanner/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
+    paths: ["src/**","prisma/**","services/malware-scanner/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
 permissions:
   contents: read
 concurrency:
