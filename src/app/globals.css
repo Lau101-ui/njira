@@ -368,3 +368,29 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .proposal-decision-control button:disabled{opacity:.5;cursor:wait}
 .proposal-decision-control small{max-width:180px;color:#b75e43;font:9px/1.5 var(--body)}
 @media(max-width:620px){.proposal-review-item{grid-template-columns:1fr}.proposal-review-item>aside{align-items:flex-start;text-align:left}.proposal-decision-actions{justify-content:flex-start}}
+
+
+/* Project delivery milestones */
+.milestone-plan-form{margin:1.25rem 0 0;padding:1.25rem;border:1px solid rgba(16,35,38,.18);background:#f7f5ee;display:grid;gap:1rem}
+.milestone-plan-heading{display:flex;justify-content:space-between;gap:1rem;align-items:baseline;flex-wrap:wrap}
+.milestone-plan-heading span,.milestone-plan-form small{font:500 .68rem/1.5 "DM Mono",monospace;letter-spacing:.04em;color:#536764}
+.milestone-plan-row{border:1px solid rgba(16,35,38,.15);padding:1rem;display:grid;grid-template-columns:1fr 1fr;gap:.75rem}
+.milestone-plan-row legend{font:500 .7rem "DM Mono",monospace;text-transform:uppercase;padding:0 .4rem}
+.milestone-plan-row label{display:grid;gap:.35rem;font-size:.78rem;color:#344b49}
+.milestone-plan-row label:first-of-type,.milestone-plan-row label:last-of-type{grid-column:1/-1}
+.milestone-plan-row input,.milestone-plan-row textarea{width:100%;padding:.7rem;border:1px solid rgba(16,35,38,.2);background:#fff;color:#102326;font:inherit}
+.milestone-plan-actions{display:flex;gap:.6rem;flex-wrap:wrap}
+.milestone-plan-actions button,.milestone-action-wrap button,.milestone-remove{border:1px solid #102326;padding:.65rem .9rem;background:#102326;color:#f2f0e8;font-size:.76rem;cursor:pointer}
+.milestone-plan-actions button:first-child,.milestone-remove{background:transparent;color:#102326}
+.milestone-plan-actions button:disabled,.milestone-action-wrap button:disabled{opacity:.45;cursor:not-allowed}
+.milestone-list{grid-column:1/-1;display:grid;gap:.65rem;margin-top:.8rem}
+.milestone-item{display:flex;justify-content:space-between;gap:1rem;padding:1rem;border:1px solid rgba(16,35,38,.16);background:#f7f5ee}
+.milestone-item>div{display:grid;gap:.3rem}
+.milestone-item>div>span,.milestone-item p{font-size:.78rem;color:#536764}
+.milestone-item aside{display:flex;align-items:flex-end;flex-direction:column;gap:.45rem;min-width:145px}
+.milestone-item aside strong{font:500 .68rem "DM Mono",monospace}
+.milestone-item aside>b{font-size:.9rem}
+.milestone-action-wrap{display:inline-flex;flex-direction:column;gap:.25rem}
+.milestone-action-wrap button{font-size:.7rem;padding:.5rem .7rem}
+.milestone-action-wrap small{max-width:190px;color:#9c3b2a}
+@media(max-width:640px){.milestone-plan-row{grid-template-columns:1fr}.milestone-plan-row label:first-of-type,.milestone-plan-row label:last-of-type{grid-column:auto}.milestone-item{flex-direction:column}.milestone-item aside{align-items:flex-start;min-width:0}.milestone-plan-heading{align-items:flex-start;flex-direction:column}}
