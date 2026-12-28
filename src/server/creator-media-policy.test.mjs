@@ -4,7 +4,10 @@ import {
   CREATOR_MEDIA_LIMITS,
   validateCreatorMediaUpload,
   validateCreatorProjectMediaCounts,
-  canTransitionCreatorMediaStatus
+  canTransitionCreatorMediaStatus,
+  CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES,
+  getCreatorMediaMultipartPartCount,
+  getCreatorMediaMultipartPartSize
 } from "./creator-media-policy.mjs";
 
 test("accepts high-quality image, video and PDF sizes within proposed limits", () => {
