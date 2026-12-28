@@ -133,10 +133,11 @@ The feature branch now implements the multipart control plane for videos:
 
 - `POST /api/creator-media/upload-intents` creates the asset and an R2 multipart session. The browser receives the asset ID, one-time upload token, fixed part size/count, and the server URL template; it never receives the storage upload ID or bucket/key.
 - `POST /api/creator-media/assets/{id}/parts/{partNumber}/url` verifies the active creator, asset ownership, one-time token, expiry, and valid part range before signing one `UploadPart` request.
+- `POST /api/creator-media/assets/{id}/resume` lets the authenticated owner recover an interrupted upload after a page reload. It inventories valid parts from R2 and rotates the one-time token; the browser needs to retain only the asset ID, then reselect the original file and skip already completed parts.
 - The browser uploads each part directly to R2 using the signed URL. A failed part can be uploaded again using a newly issued URL for the same part number.
 - `POST /api/creator-media/assets/{id}/complete` lists parts directly from R2, requires a complete sequential part set with the exact expected sizes, completes the multipart session, then independently checks object metadata, total size, and a file-signature sample before moving the asset to `UPLOADED`.
 - `POST /api/creator-media/assets/{id}/abort` aborts an unfinished multipart session after the same creator and token checks.
-- Part URLs are short-lived bearer capabilities. Never log or expose them. The browser must retain the one-time upload token until completion or abort.
+- Part URLs are short-lived bearer capabilities. Never log or expose them. The one-time upload token is returned on creation and resume. Do not persist it in localStorage; retain only the asset ID and request a fresh token from the owner-authenticated resume endpoint after a reload.
 
 The 500 MiB maximum is split into 32 parts of 16 MiB, with the final part 8 MiB. R2 requires non-final parts to be at least 5 MiB and requires uniform non-final part sizes. R2's documented default lifecycle aborts incomplete multipart uploads after seven days; configure a shorter lifecycle rule if operationally appropriate. Single-PUT intent expiry remains 15 minutes. Multipart video intents remain valid for 24 hours so creators on slower or interrupted connections can resume; the API refuses new part URLs after that deadline.
 
