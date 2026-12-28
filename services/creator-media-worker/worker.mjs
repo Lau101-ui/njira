@@ -1,0 +1,261 @@
+import { createHash, randomUUID } from "node:crypto";
+import { createReadStream, createWriteStream } from "node:fs";
+import { mkdtemp, rm, stat } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pipeline } from "node:stream/promises";
+import { spawn } from "node:child_process";
+import { connect } from "node:net";
+import { PrismaClient } from "@prisma/client";
+import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { fileTypeFromFile } from "file-type";
+import sharp from "sharp";
+
+const prisma = new PrismaClient();
+const required = (name) => {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing required worker configuration: ${name}`);
+  return value;
+};
+const MAX_BYTES = 500 * 1024 * 1024;
+const POLL_MS = Number(process.env.WORKER_POLL_MS || 3000);
+const WORKER_ID = `creator-media-${process.pid}-${randomUUID()}`;
+const accountId = required("R2_ACCOUNT_ID");
+const bucket = required("R2_CREATOR_MEDIA_BUCKET");
+const s3 = new S3Client({
+  region: "auto",
+  endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: required("R2_CREATOR_MEDIA_ACCESS_KEY_ID"),
+    secretAccessKey: required("R2_CREATOR_MEDIA_SECRET_ACCESS_KEY")
+  }
+});
+const CLAMAV_HOST = process.env.CREATOR_MEDIA_CLAMAV_HOST || "clamav";
+const CLAMAV_PORT = Number(process.env.CREATOR_MEDIA_CLAMAV_PORT || 3310);
+
+function run(command, args, timeoutMs = 120_000) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"], env: { ...process.env, OMP_NUM_THREADS: "1" } });
+    let stdout = "";
+    let stderr = "";
+    const timer = setTimeout(() => child.kill("SIGKILL"), timeoutMs);
+    child.stdout.on("data", (chunk) => { stdout += chunk.toString(); if (stdout.length > 64_000) child.kill("SIGKILL"); });
+    child.stderr.on("data", (chunk) => { stderr += chunk.toString(); if (stderr.length > 64_000) child.kill("SIGKILL"); });
+    child.on("error", (error) => { clearTimeout(timer); reject(error); });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (code === 0) resolve(stdout.trim());
+      else reject(new Error(`MEDIA_TOOL_FAILED:${command}:${code}:${stderr.slice(-2000)}`));
+    });
+  });
+}
+
+async function scanFile(filePath, sizeBytes) {
+  if (sizeBytes > MAX_BYTES) throw new Error("FILE_TOO_LARGE");
+  await new Promise((resolve, reject) => {
+    const socket = connect({ host: CLAMAV_HOST, port: CLAMAV_PORT });
+    let response = "";
+    let settled = false;
+    const finish = (error, verdict) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      socket.destroy();
+      error ? reject(error) : resolve(verdict);
+    };
+    const timer = setTimeout(() => finish(new Error("CLAMAV_TIMEOUT")), 180_000);
+    socket.on("data", (chunk) => {
+      response += chunk.toString("utf8");
+      if (response.includes("\0") || response.includes("\n")) {
+        const line = response.replace(/\0.*$/s, "").trim();
+        if (line.endsWith(": OK")) finish(null, "clean");
+        else if (line.includes(" FOUND")) finish(new Error("MALWARE_DETECTED"));
+        else finish(new Error("CLAMAV_UNEXPECTED_RESPONSE"));
+      }
+    });
+    socket.on("error", (error) => finish(error));
+    socket.on("close", () => { if (!settled) finish(new Error("CLAMAV_CONNECTION_CLOSED")); });
+    socket.on("connect", async () => {
+      socket.write(Buffer.from("zINSTREAM\0"));
+      try {
+        for await (const chunk of createReadStream(filePath, { highWaterMark: 64 * 1024 })) {
+          const header = Buffer.alloc(4);
+          header.writeUInt32BE(chunk.length, 0);
+          if (!socket.write(header) || !socket.write(chunk)) await new Promise((r) => socket.once("drain", r));
+        }
+        socket.end(Buffer.alloc(4));
+      } catch (error) { finish(error); }
+    });
+  });
+}
+
+async function downloadOriginal(asset, directory) {
+  const path = join(directory, "original");
+  const response = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: asset.originalObjectKey }));
+  if (!response.Body) throw new Error("STORAGE_OBJECT_EMPTY");
+  const hash = createHash("sha256");
+  let bytes = 0;
+  const meter = new (await import("node:stream")).Transform({
+    transform(chunk, _encoding, callback) {
+      bytes += chunk.length;
+      if (bytes > MAX_BYTES || bytes > Number(asset.expectedSizeBytes)) return callback(new Error("FILE_TOO_LARGE"));
+      hash.update(chunk);
+      callback(null, chunk);
+    }
+  });
+  await pipeline(response.Body, meter, createWriteStream(path, { flags: "wx" }));
+  if (bytes !== Number(asset.expectedSizeBytes)) throw new Error("CREATOR_MEDIA_SIZE_MISMATCH");
+  return { path, bytes, sha256: hash.digest("hex") };
+}
+
+async function createImageDerivatives(asset, inputPath, directory) {
+  const metadata = await sharp(inputPath, { limitInputPixels: 80_000_000, failOn: "error" }).metadata();
+  if (!metadata.width || !metadata.height || metadata.width > 12_000 || metadata.height > 12_000) throw new Error("IMAGE_DIMENSIONS_INVALID");
+  const variants = [
+    { name: "thumb", width: 480, height: 360 },
+    { name: "card", width: 1280, height: 960 },
+    { name: "detail", width: 2400, height: 1800 }
+  ];
+  const output = [];
+  for (const variant of variants) {
+    const path = join(directory, `${variant.name}.webp`);
+    await sharp(inputPath, { limitInputPixels: 80_000_000, failOn: "error" })
+      .rotate()
+      .resize({ width: variant.width, height: variant.height, fit: "inside", withoutEnlargement: true })
+      .webp({ quality: 84, effort: 4 })
+      .toFile(path);
+    const info = await sharp(path).metadata();
+    output.push({ variant: variant.name, path, contentType: "image/webp", width: info.width ?? null, height: info.height ?? null });
+  }
+  return output;
+}
+
+async function createVideoDerivatives(inputPath, directory) {
+  const probe = JSON.parse(await run("ffprobe", [
+    "-v", "error", "-show_entries", "format=duration:stream=codec_type,width,height",
+    "-of", "json", inputPath
+  ], 30_000));
+  const video = probe.streams?.find((stream) => stream.codec_type === "video");
+  const duration = Number(probe.format?.duration || 0);
+  if (!video || !Number.isFinite(duration) || duration <= 0 || duration > 600
+    || video.width > 3840 || video.height > 2160) throw new Error("VIDEO_PROFILE_UNSUPPORTED");
+  const outputPath = join(directory, "playback.mp4");
+  await run("ffmpeg", [
+    "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?",
+    "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
+    "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
+    "-movflags", "+faststart", "-fs", "120M", outputPath
+  ], 20 * 60_000);
+  const poster = join(directory, "poster.webp");
+  await run("ffmpeg", ["-nostdin", "-v", "error", "-ss", "1", "-i", inputPath, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-y", poster], 60_000);
+  return [
+    { variant: "playback", path: outputPath, contentType: "video/mp4", durationMs: Math.round(duration * 1000) },
+    { variant: "poster", path: poster, contentType: "image/webp" }
+  ];
+}
+
+async function createPdfDerivative(inputPath, directory) {
+  const info = await run("pdfinfo", ["-f", "1", "-l", "1", inputPath], 20_000);
+  if (!/Pages:\s+\d+/.test(info)) throw new Error("PDF_PARSE_FAILED");
+  const prefix = join(directory, "pdf-preview");
+  await run("pdftoppm", ["-f", "1", "-l", "1", "-singlefile", "-scale-to", "1600", "-webp", inputPath, prefix], 60_000);
+  const path = `${prefix}.webp`;
+  return [{ variant: "preview", path, contentType: "image/webp" }];
+}
+
+async function uploadDerivative(asset, derivative) {
+  const objectKey = `derivatives/creator-media/${asset.creatorId}/${asset.id}/${derivative.variant}-${randomUUID()}`;
+  const details = await stat(derivative.path);
+  await s3.send(new PutObjectCommand({
+    Bucket: bucket, Key: objectKey, Body: createReadStream(derivative.path),
+    ContentLength: details.size, ContentType: derivative.contentType,
+    Metadata: { assetid: asset.id, variant: derivative.variant }
+  }));
+  return {
+    assetId: asset.id, variant: derivative.variant, objectKey,
+    contentType: derivative.contentType, sizeBytes: BigInt(details.size),
+    width: derivative.width ?? null, height: derivative.height ?? null,
+    durationMs: derivative.durationMs ?? null
+  };
+}
+
+async function processAsset(asset) {
+  const directory = await mkdtemp(join(tmpdir(), "njira-media-"));
+  try {
+    const downloaded = await downloadOriginal(asset, directory);
+    const detected = await fileTypeFromFile(downloaded.path);
+    if (!detected || detected.mime !== asset.declaredContentType) throw new Error("CREATOR_MEDIA_SIGNATURE_MISMATCH");
+    await scanFile(downloaded.path, downloaded.bytes);
+
+    const current = await prisma.creatorMediaAsset.updateMany({
+      where: { id: asset.id, status: "SCANNING" },
+      data: { scannedAt: new Date(), sha256: downloaded.sha256, actualSizeBytes: BigInt(downloaded.bytes), detectedContentType: detected.mime, status: "PROCESSING" }
+    });
+    if (current.count !== 1) throw new Error("ASSET_STATE_CHANGED");
+
+    let outputs;
+    if (asset.type === "IMAGE") outputs = await createImageDerivatives(asset, downloaded.path, directory);
+    else if (asset.type === "VIDEO") outputs = await createVideoDerivatives(downloaded.path, directory);
+    else if (asset.type === "PDF") outputs = await createPdfDerivative(downloaded.path, directory);
+    else throw new Error("MEDIA_TYPE_UNSUPPORTED");
+
+    const records = [];
+    for (const output of outputs) records.push(await uploadDerivative(asset, output));
+    await prisma.$transaction(async (tx) => {
+      for (const record of records) {
+        await tx.creatorMediaDerivative.upsert({
+          where: { assetId_variant: { assetId: record.assetId, variant: record.variant } },
+          create: record, update: record
+        });
+      }
+      const ready = await tx.creatorMediaAsset.updateMany({
+        where: { id: asset.id, status: "PROCESSING" },
+        data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null }
+      });
+      if (ready.count !== 1) throw new Error("ASSET_STATE_CHANGED");
+    });
+    console.log(JSON.stringify({ event: "creator_media_ready", assetId: asset.id, derivativeCount: records.length }));
+  } catch (error) {
+    const code = error instanceof Error ? error.message.slice(0, 100) : "PROCESSING_FAILED";
+    const infected = code === "MALWARE_DETECTED";
+    await prisma.creatorMediaAsset.updateMany({
+      where: { id: asset.id, status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] } },
+      data: { status: infected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: infected ? "MALWARE_DETECTED" : undefined, processingErrorCode: infected ? null : code }
+    });
+    console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
+  } finally {
+    await rm(directory, { recursive: true, force: true });
+  }
+}
+
+async function tick() {
+  const candidates = await prisma.creatorMediaAsset.findMany({
+    where: { status: "UPLOADED" }, orderBy: { uploadedAt: "asc" }, take: 3
+  });
+  for (const candidate of candidates) {
+    const claimed = await prisma.creatorMediaAsset.updateMany({
+      where: { id: candidate.id, status: "UPLOADED" },
+      data: { status: "QUARANTINED" }
+    });
+    if (!claimed.count) continue;
+    const scanning = await prisma.creatorMediaAsset.updateMany({
+      where: { id: candidate.id, status: "QUARANTINED" }, data: { status: "SCANNING" }
+    });
+    if (scanning.count) await processAsset({ ...candidate, status: "SCANNING" });
+  }
+}
+
+let stopping = false;
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { stopping = true; });
+console.log(JSON.stringify({ event: "creator_media_worker_started", workerId: WORKER_ID }));
+try {
+  while (!stopping) {
+    try { await tick(); }
+    catch (error) { console.error(JSON.stringify({ event: "creator_media_worker_tick_failed", message: error instanceof Error ? error.message : "unknown" })); }
+    await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+  }
+} finally {
+  await prisma.$disconnect();
+  s3.destroy();
+}
