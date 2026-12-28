@@ -157,6 +157,12 @@ export async function abortCreatorMediaMultipartUpload(input: {
   }));
 }
 
+/** Delete a server-owned quarantine object during an explicit user abort. */
+export async function deleteCreatorMediaQuarantineObject(objectKey: string): Promise<void> {
+  const { client, bucket } = getCreatorMediaStorage();
+  await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+}
+
 /** Verify a completed quarantine object without downloading its full contents in Next.js. */
 export async function inspectCreatorMediaObject(input: {
   objectKey: string; assetId: string; expectedSizeBytes: number; declaredContentType: string;
