@@ -17,7 +17,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   const file = await prisma.milestoneDeliveryFile.findUnique({
     where: { id },
     select: {
-      objectKey: true, scanStatus: true,
+      objectKey: true, originalName: true, scanStatus: true,
       submission: {
         select: {
           milestone: {
@@ -42,7 +42,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "You do not have permission to access this file." }, { status: 403 });
   }
   try {
-    const url = await createDeliveryDownloadUrl(file.objectKey);
+    const url = await createDeliveryDownloadUrl(file.objectKey, file.originalName);
     return NextResponse.redirect(url, { headers: { "Cache-Control": "no-store, private" } });
   } catch {
     return NextResponse.json({ error: "The delivery file is temporarily unavailable." }, { status: 503 });
