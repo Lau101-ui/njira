@@ -19,4 +19,7 @@ export function validateCreatorProjectMediaCounts(input: {
 export function canTransitionCreatorMediaStatus(from: string, to: string): boolean;
 export function assertCreatorMediaStatusTransition(from: string, to: string): void;
 export const CREATOR_MEDIA_TRANSITIONS: Readonly<Record<string, ReadonlySet<string>>>;
-\nexport const CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES: number;\nexport function getCreatorMediaMultipartPartCount(expectedSizeBytes: number): number;\nexport function getCreatorMediaMultipartPartSize(expectedSizeBytes: number, partNumber: number): number;\n
+
+export const CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES: number;
+export function getCreatorMediaMultipartPartCount(expectedSizeBytes: number): number;
+export function getCreatorMediaMultipartPartSize(expectedSizeBytes: number, partNumber: number): number;
