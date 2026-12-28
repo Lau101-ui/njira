@@ -8,6 +8,8 @@ import { WorkspaceActions } from "@/components/workspace-actions";
 import { CreatorProfileEditor } from "@/components/creator-profile-editor";
 import { PublishBriefButton } from "@/components/publish-brief-button";
 import { ProposalDecisionButton } from "@/components/proposal-decision-button";
+import { MilestonePlanForm } from "@/components/milestone-plan-form";
+import { MilestoneActionButton } from "@/components/milestone-action-button";
 
 export const dynamic = "force-dynamic";
 
@@ -23,6 +25,7 @@ export default async function AccountPage() {
         listings: { where: { status: "DRAFT" }, select: { id: true } },
         proposals: { orderBy: { createdAt: "desc" }, select: {
           id: true, coverMessage: true, amount: true, currency: true, estimatedDays: true, status: true, createdAt: true,
+          milestones: { orderBy: { createdAt: "asc" }, select: { id: true, title: true, description: true, amount: true, currency: true, dueAt: true, status: true } },
           brief: { select: { id: true, title: true, status: true, client: { select: { clientProfile: { select: { displayName: true, company: true } } } } } }
         } }
       } },
@@ -31,6 +34,7 @@ export default async function AccountPage() {
         id: true, title: true, description: true, budgetMin: true, budgetMax: true, currency: true, createdAt: true, status: true,
         proposals: { orderBy: { createdAt: "desc" }, select: {
           id: true, coverMessage: true, amount: true, currency: true, estimatedDays: true, status: true, createdAt: true,
+          milestones: { orderBy: { createdAt: "asc" }, select: { id: true, title: true, description: true, amount: true, currency: true, dueAt: true, status: true } },
           creator: { select: { displayName: true, handle: true, headline: true, city: true, isVerified: true } }
         } }
       } }
@@ -58,7 +62,7 @@ export default async function AccountPage() {
       {!creator && user.briefs.length > 0 && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROJECTS</p><h2>Briefs and responses.</h2><p className="workspace-copy">Drafts are private. Published briefs are visible to creators, and only you can review proposals sent to your projects.</p><div className="brief-draft-list">{user.briefs.map((brief) => <article className="brief-draft-row" key={brief.id}><div><span>{new Date(brief.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})} · {brief.proposals.length} proposal{brief.proposals.length===1?"":"s"}</span><h3>{brief.title}</h3><p>{brief.description.length > 150 ? brief.description.slice(0,147).trimEnd()+"…" : brief.description}</p><div className="proposal-review-list">{brief.proposals.map((proposal) => <div className="proposal-review-item" key={proposal.id}><div><strong>{proposal.creator.displayName}</strong>{proposal.creator.isVerified && <span className="verified-mark"> VERIFIED</span>}<p>{proposal.creator.headline || proposal.creator.city || "NJIRA creator"} · @{proposal.creator.handle}</p><p className="proposal-message">{proposal.coverMessage}</p></div><aside><strong>{Number(proposal.amount).toLocaleString("en-MW")} {proposal.currency}</strong><span>{proposal.estimatedDays ? proposal.estimatedDays+" days" : "Timeline not stated"}</span><b>{proposal.status}</b>{(proposal.status==="SUBMITTED"||proposal.status==="SHORTLISTED") && <div className="proposal-decision-actions"><ProposalDecisionButton proposalId={proposal.id} action="SHORTLIST" label="Shortlist"/><ProposalDecisionButton proposalId={proposal.id} action="DECLINE" label="Decline"/><ProposalDecisionButton proposalId={proposal.id} action="ACCEPT" label="Accept proposal"/></div>}</aside></div>)}</div></div><div className="brief-draft-meta"><strong>{brief.status}</strong><span>{brief.budgetMin != null || brief.budgetMax != null ? [brief.budgetMin != null ? Number(brief.budgetMin).toLocaleString("en-MW") : "—", brief.budgetMax != null ? Number(brief.budgetMax).toLocaleString("en-MW") : "—"].join(" – ")+" "+brief.currency : "Budget not set"}</span>{brief.status==="DRAFT" && <PublishBriefButton briefId={brief.id}/>}</div></article>)}</div></section>}
       {creator && user.creatorProfile && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROPOSALS</p><h2>Work you have pitched.</h2>{user.creatorProfile.proposals.length===0 ? <p className="workspace-copy">Your submitted proposals will appear here.</p> : <div className="brief-draft-list">{user.creatorProfile.proposals.map((proposal) => <article className="brief-draft-row" key={proposal.id}><div><span>{new Date(proposal.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})} · {proposal.brief.status}</span><h3>{proposal.brief.title}</h3><p>{proposal.coverMessage}</p><p>Client: {proposal.brief.client.clientProfile?.company || proposal.brief.client.clientProfile?.displayName || "NJIRA client"}</p></div><div className="brief-draft-meta"><strong>{proposal.status}</strong><span>{Number(proposal.amount).toLocaleString("en-MW")} {proposal.currency}</span><span>{proposal.estimatedDays ? proposal.estimatedDays+" days" : "Timeline not stated"}</span></div></article>)}</div>}</section>}
       <WorkspaceActions creator={creator}/>
-      <p className="workspace-footnote">Proposal decisions currently update application status only. Accepting a proposal does not create an order, collect payment, or place funds in escrow. Payments and project delivery workflows remain in development.</p>
+      <p className="workspace-footnote">Delivery plans and milestone progress can be recorded for accepted proposals. Approval records client sign-off only; it does not release funds. NJIRA does not currently collect project payments or provide escrow.</p>
     </section>
   </main>;
 }
