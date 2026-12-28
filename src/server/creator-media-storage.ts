@@ -156,9 +156,22 @@ export async function listCreatorMediaMultipartParts(input: {
 }): Promise<number[]> {
   const { client, bucket } = getCreatorMediaStorage();
   const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
-  const listed = await client.send(new ListPartsCommand({
-    Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId, MaxParts: 1000
-  }));
+  let listed: ListPartsCommandOutput;
+  try {
+    listed = await client.send(new ListPartsCommand({
+      Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId, MaxParts: 1000
+    }));
+  } catch (error) {
+    if (error instanceof Error && error.name === "NoSuchUpload") {
+      const completed = await client.send(new HeadObjectCommand({
+        Bucket: bucket, Key: input.objectKey
+      })).catch(() => null);
+      if (completed?.ContentLength === input.expectedSizeBytes) {
+        return Array.from({ length: expectedPartCount }, (_, index) => index + 1);
+      }
+    }
+    throw error;
+  }
   if (listed.IsTruncated) throw new Error("CREATOR_MEDIA_MULTIPART_PART_LIST_TRUNCATED");
   const completed: number[] = [];
   for (const part of listed.Parts ?? []) {
