@@ -44,7 +44,8 @@ export async function createCreatorMediaUploadUrl(input: {
     Key: input.objectKey,
     ContentType: input.contentType,
     ContentLength: input.contentLength,
-    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" }
+    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" },
+    IfNoneMatch: "*"
   });
   const url = await getSignedUrl(client, command, { expiresIn });
   return { url, expiresIn };
