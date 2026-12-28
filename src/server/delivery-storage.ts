@@ -36,6 +36,6 @@ export async function createDeliveryDownloadUrl(objectKey: string, originalName:
   return getSignedUrl(client, new GetObjectCommand({
     Bucket: bucket,
     Key: objectKey,
-    ResponseContentDisposition: `attachment; filename="${originalName.replace(/["\\\\]/g, "_")}"`
+    ResponseContentDisposition: `attachment; filename="${originalName}"`
   }), { expiresIn: 60 });
 }
