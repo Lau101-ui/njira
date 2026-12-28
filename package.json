@@ -14,7 +14,7 @@
     "test:scanner": "node --test services/malware-scanner/scanner.test.mjs"
   },
   "dependencies": {
-    "next": "^15.5.6",
+    "next": "^15.5.31",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "@prisma/client": "6.19.3",
@@ -33,5 +33,10 @@
     "eslint-config-next": "^15.5.6",
     "typescript": "^5.9.2",
     "prisma": "6.19.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.1",
+    "effect": "^3.22.1",
+    "postcss": "^8.5.29"
   }
 }
