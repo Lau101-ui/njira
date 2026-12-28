@@ -1,4 +1,4 @@
-import { createHash, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
@@ -56,7 +56,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
         status: "UPLOADED",
         actualSizeBytes: BigInt(inspected.actualSizeBytes),
         detectedContentType: inspected.detectedContentType,
-        uploadedAt: new Date()
+        uploadedAt: new Date(),
+        uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
       }
     });
     if (updated.count !== 1) return fail("This upload intent changed or expired. Refresh and try again.", 409);
