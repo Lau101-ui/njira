@@ -394,3 +394,26 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .milestone-action-wrap button{font-size:.7rem;padding:.5rem .7rem}
 .milestone-action-wrap small{max-width:190px;color:#9c3b2a}
 @media(max-width:640px){.milestone-plan-row{grid-template-columns:1fr}.milestone-plan-row label:first-of-type,.milestone-plan-row label:last-of-type{grid-column:auto}.milestone-item{flex-direction:column}.milestone-item aside{align-items:flex-start;min-width:0}.milestone-plan-heading{align-items:flex-start;flex-direction:column}}
+
+
+/* Private milestone delivery history */
+.milestone-delivery-panel{grid-column:1/-1;margin-top:1rem;padding:1.1rem;border:1px solid rgba(16,35,38,.14);background:rgba(242,240,232,.55)}
+.milestone-delivery-panel h4{margin:0 0 .9rem;font-size:.78rem;letter-spacing:.08em;text-transform:uppercase}
+.milestone-submission{padding:.85rem 0;border-top:1px solid rgba(16,35,38,.12)}
+.milestone-submission-heading{display:flex;justify-content:space-between;gap:1rem;font-size:.82rem}
+.milestone-submission-heading span,.milestone-submission li span{opacity:.65;font-size:.75rem}
+.milestone-submission>p{font-size:.88rem;line-height:1.55;margin:.55rem 0}
+.milestone-submission ul{display:grid;gap:.35rem;margin:.6rem 0;padding:0;list-style:none}
+.milestone-submission li{display:flex;justify-content:space-between;gap:1rem;font-size:.82rem}
+.milestone-submission a{text-decoration:underline;text-underline-offset:3px}
+.milestone-review-note{padding:.65rem;background:rgba(181,198,162,.2)}
+.milestone-delivery-form{display:grid;gap:.75rem;margin-top:1rem;padding-top:1rem;border-top:1px solid rgba(16,35,38,.12)}
+.milestone-delivery-form label{display:grid;gap:.4rem;font-size:.82rem;font-weight:600}
+.milestone-delivery-form textarea,.milestone-delivery-form input{width:100%;font:inherit;font-size:.88rem}
+.milestone-delivery-form textarea{min-height:5rem;padding:.7rem;resize:vertical}
+.milestone-delivery-form input{padding:.55rem 0}
+.milestone-delivery-form button{justify-self:start;padding:.7rem 1rem;border:0;background:#102326;color:#f2f0e8;font:inherit;cursor:pointer}
+.milestone-delivery-form button:disabled{opacity:.55;cursor:wait}
+.milestone-delivery-form small{max-width:42rem;line-height:1.5;opacity:.7}
+.milestone-delivery-form [role=alert]{margin:0;color:#a23b27;font-size:.82rem}
+@media(max-width:640px){.milestone-submission-heading,.milestone-submission li{align-items:flex-start;flex-direction:column;gap:.25rem}.milestone-delivery-panel{padding:.8rem}}
