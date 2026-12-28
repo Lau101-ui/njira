@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
-import { createCreatorMediaUploadUrl, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
+import { createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
 import { validateCreatorMediaUpload, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
@@ -129,25 +129,43 @@ export async function POST(request: Request) {
       return { asset, objectKey, uploadToken };
     });
 
-    const signed = await createCreatorMediaUploadUrl({
-      objectKey: created.objectKey,
-      contentType,
-      contentLength: expectedSizeBytes,
-      assetId: created.asset.id
-    });
+    // Videos use multipart upload so interrupted transfers can resume by retrying
+    // only failed parts. Images and PDFs keep the simpler conditional single PUT.
+    if (type === "VIDEO") {
+      const uploadId = await createCreatorMediaMultipartUpload({
+        objectKey: created.objectKey, contentType, assetId: created.asset.id
+      });
+      const stored = await prisma.creatorMediaAsset.updateMany({
+        where: { id: created.asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
+        data: { storageUploadId: uploadId }
+      });
+      if (stored.count !== 1) {
+        await prisma.creatorMediaAsset.deleteMany({ where: { id: created.asset.id, status: "INITIATED" } });
+        throw new Error("MULTIPART_INTENT_PERSIST_FAILED");
+      }
+      const partCount = Math.ceil(expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
+      return NextResponse.json({
+        data: {
+          assetId: created.asset.id, uploadToken: created.uploadToken,
+          uploadMode: "MULTIPART", partSizeBytes: CREATOR_MEDIA_MULTIPART_PART_SIZE,
+          partCount, partUrlEndpoint: `/api/creator-media/assets/${created.asset.id}/parts/{partNumber}/url`,
+          completeEndpoint: `/api/creator-media/assets/${created.asset.id}/complete`,
+          abortEndpoint: `/api/creator-media/assets/${created.asset.id}/abort`,
+          expiresAt: created.asset.uploadExpiresAt.toISOString(), status: "INITIATED"
+        }
+      }, { status: 201 });
+    }
 
-    // The one-time token is returned once; only its hash is stored. Completion also
-    // requires the authenticated owner session and independently verifies the R2 object.
+    const signed = await createCreatorMediaUploadUrl({
+      objectKey: created.objectKey, contentType, contentLength: expectedSizeBytes, assetId: created.asset.id
+    });
     return NextResponse.json({
       data: {
-        assetId: created.asset.id,
-        uploadToken: created.uploadToken,
-        uploadUrl: signed.url,
-        method: "PUT",
+        assetId: created.asset.id, uploadToken: created.uploadToken,
+        uploadMode: "SINGLE_PUT", uploadUrl: signed.url, method: "PUT",
         headers: { "Content-Type": contentType, "If-None-Match": "*" },
         expiresAt: created.asset.uploadExpiresAt.toISOString(),
-        urlExpiresInSeconds: signed.expiresIn,
-        status: "INITIATED"
+        urlExpiresInSeconds: signed.expiresIn, status: "INITIATED"
       }
     }, { status: 201 });
   } catch (error) {
