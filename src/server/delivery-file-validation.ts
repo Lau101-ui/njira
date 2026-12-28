@@ -18,23 +18,49 @@ export type CheckedDeliveryFile = {
 };
 
 export function safeOriginalName(value: string): string {
-  const base = value.normalize("NFKC").replace(/[\\/\\u0000-\\u001f\\u007f]/g, "_").replace(/[^a-zA-Z0-9._ -]/g, "_").trim().slice(0, 120);
+  const base = value.normalize("NFKC")
+    .replaceAll("/", "_")
+    .replaceAll("\\", "_")
+    .replace(/[\u0000-\u001f\u007f]/g, "_")
+    .replace(/[^a-zA-Z0-9._ -]/g, "_")
+    .trim()
+    .slice(0, 120);
   return base && base !== "." && base !== ".." ? base : "delivery-file";
 }
 
 export async function inspectDeliveryFile(file: File): Promise<CheckedDeliveryFile> {
   if (!file.size || file.size > MAX_FILE_BYTES) throw new Error("Each file must be between 1 byte and 3 MB.");
-  const bytes = Buffer.from(await file.arrayBuffer());
+  let bytes = Buffer.from(await file.arrayBuffer());
   const { fileTypeFromBuffer } = await import("file-type");
   const detected = await fileTypeFromBuffer(bytes);
   if (!detected || !ALLOWED_TYPES.has(detected.mime)) {
     throw new Error("Only PDF, JPEG, PNG and WebP files are accepted.");
   }
   if (file.type && file.type !== detected.mime) throw new Error("The file type does not match its contents.");
+
+  let contentType = detected.mime;
+  let extension = ALLOWED_TYPES.get(detected.mime)!;
+  if (detected.mime.startsWith("image/")) {
+    const sharp = (await import("sharp")).default;
+    const normalized = await sharp(bytes, { failOn: "error", limitInputPixels: 25_000_000 })
+      .rotate()
+      .toBuffer({ resolveWithObject: true });
+    const formats: Record<string, { mime: string; extension: string }> = {
+      jpeg: { mime: "image/jpeg", extension: "jpg" },
+      png: { mime: "image/png", extension: "png" },
+      webp: { mime: "image/webp", extension: "webp" }
+    };
+    const output = formats[normalized.info.format];
+    if (!output) throw new Error("The image format could not be safely normalized.");
+    bytes = normalized.data;
+    contentType = output.mime;
+    extension = output.extension;
+  }
+
   return {
     originalName: safeOriginalName(file.name),
-    contentType: detected.mime,
-    extension: ALLOWED_TYPES.get(detected.mime)!,
+    contentType,
+    extension,
     bytes,
     sha256: createHash("sha256").update(bytes).digest("hex")
   };
