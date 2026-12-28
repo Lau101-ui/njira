@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
 import { abortCreatorMediaMultipartUpload, createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
-import { validateCreatorMediaUpload, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
+import { validateCreatorMediaUpload, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS, CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -107,7 +107,7 @@ export async function POST(request: Request) {
       const uploadToken = randomBytes(32).toString("base64url");
       const uploadIntentTokenHash = createHash("sha256").update(uploadToken).digest("hex");
       const objectKey = `quarantine/creator-media/${user.creatorProfile!.id}/${assetId}/original`;
-      const uploadExpiresAt = new Date(Date.now() + CREATOR_MEDIA_UPLOAD_TTL_MS);
+      const uploadTtlMs = type === "VIDEO" ? CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS : CREATOR_MEDIA_UPLOAD_TTL_MS;\n      const uploadExpiresAt = new Date(Date.now() + uploadTtlMs);
 
       const asset = await tx.creatorMediaAsset.create({
         data: {
