@@ -2,10 +2,10 @@ name: Application checks
 on:
   workflow_dispatch:
   pull_request:
-    paths: ["src/**","prisma/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
+    paths: ["src/**","prisma/**","services/malware-scanner/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
   push:
     branches: [main, feature/creator-tools-commerce]
-    paths: ["src/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
+    paths: ["src/**","services/malware-scanner/**","package.json","package-lock.json","tsconfig.json","next.config.ts","eslint.config.mjs",".github/workflows/app-check.yml"]
 permissions:
   contents: read
 concurrency:
@@ -26,6 +26,7 @@ jobs:
       - run: npm install
       - name: Dependency vulnerability report
         run: npm audit --json || true
+      - run: npm run test:scanner
       - run: npm run db:validate
       - run: npm run typecheck
       - run: npm run lint
