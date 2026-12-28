@@ -85,7 +85,7 @@ GitHub Actions runs those checks for application changes.
 
 ### What is and is not live
 
-The new home page is an application shell and product-direction page. The three pathway labels describe workstreams, not working marketplace features. There is still no production authentication, user database connection, listing API, order workflow, admin RBAC, privacy request UI, jurisdiction enforcement, supplier integration or checkout. No real products, prices, payment collection or fulfilment are exposed. The PayChangu adapter is server-side groundwork only; it must be wired to persisted orders and independently tested before use.
+The feature branch now contains application-level authentication and creator/client onboarding, creator and project discovery, private client briefs, proposal submission and review, milestone plans, versioned delivery submissions, a private R2 storage adapter and authenticated file downloads. These workflows are implemented in code but are not yet production-ready: no production database migration has been applied, no staging end-to-end run has been completed, and R2/scanner credentials and infrastructure must be configured. The delivery upload flag is off by default and must remain off until the ClamAV scanner and private R2 bucket are verified. Admin RBAC, privacy request workflows, jurisdiction enforcement, live supplier integrations and checkout remain incomplete. No real payment collection, escrow or creator payouts are enabled.
 
 
 ### Application runtime and database connection
@@ -103,3 +103,8 @@ NJIRA's Better Auth integration and its current launch gates are documented in [
 ## Authentication and account onboarding
 
 NJIRA now includes Better Auth account screens, email verification and password-reset flows, a Resend transactional-email adapter, and creator/client profile onboarding. Public registration remains disabled until `RESEND_API_KEY` and `AUTH_EMAIL_FROM` are configured with a verified sender domain. See `docs/authentication.md` for deployment requirements. This is a staged foundation: no production migration has been applied and account/profile functionality must pass deployed end-to-end testing before public launch.
+
+
+## Project delivery workflow
+
+The feature branch adds milestone delivery history and a ClamAV-backed scanner gateway. See docs/delivery-storage.md and services/malware-scanner/README.md for deployment requirements. Uploads are disabled by default. The application uses private Cloudflare R2 object storage and short-lived authenticated downloads; it does not expose public file URLs. Database migration/baseline, staging security tests and external infrastructure setup are still required before enabling uploads.
