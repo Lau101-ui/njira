@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
 import { createDeliveryDownloadUrl, deliveryStorageEnabled } from "@/server/delivery-storage";
+import { evaluateDeliveryFileAccess } from "@/server/delivery-access.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -35,14 +36,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
     }
   });
   const project = file?.submission.milestone.proposal;
-  if (!file || file.scanStatus !== "CLEAN" || !project || project.brief.status !== "AWARDED") {
-    return NextResponse.json({ error: "Delivery file not found." }, { status: 404 });
-  }
-  if (project.creatorUserId !== session.user.id && project.brief.clientId !== session.user.id) {
-    return NextResponse.json({ error: "You do not have permission to access this file." }, { status: 403 });
-  }
+  const access = evaluateDeliveryFileAccess(file ? {
+    scanStatus: file.scanStatus,
+    briefStatus: project?.brief.status,
+    creatorUserId: project?.creatorUserId,
+    clientId: project?.brief.clientId
+  } : null, session.user.id);
+  if (access === "NOT_FOUND") return NextResponse.json({ error: "Delivery file not found." }, { status: 404 });
+  if (access === "FORBIDDEN") return NextResponse.json({ error: "You do not have permission to access this file." }, { status: 403 });
+
   try {
-    const url = await createDeliveryDownloadUrl(file.objectKey, file.originalName);
+    const url = await createDeliveryDownloadUrl(file!.objectKey, file!.originalName);
     return NextResponse.redirect(url, { headers: { "Cache-Control": "no-store, private" } });
   } catch {
     return NextResponse.json({ error: "The delivery file is temporarily unavailable." }, { status: 503 });
