@@ -107,7 +107,7 @@ Important remaining work: an authenticated upload-completion endpoint must HEAD 
 
 The authenticated `POST /api/creator-media/assets/{id}/complete` endpoint requires the creator session and the one-time upload-intent token. It verifies creator ownership, token hash (constant-time comparison), expiry, R2 object existence, exact content length, signed object metadata, stored content type, and a file-signature sample before atomically moving the asset from `INITIATED` to `UPLOADED`. Failed size/type/signature checks reject the asset. The endpoint samples only the beginning of the object; it does not calculate a full-object checksum or scan the complete file. Those checks remain mandatory in the isolated asynchronous worker before publication.
 
-The upload-intent API returns the raw one-time token once; only its SHA-256 hash is stored. Clients must retain it securely until completion. The signed PUT URL is also a short-lived bearer capability. Neither value should be logged, copied into analytics, or exposed in public pages.
+The upload-intent API returns the raw one-time token once; only its SHA-256 hash is stored. The web storage credential also needs the narrowly scoped permissions required to create, upload, list, complete, and abort multipart sessions, delete abandoned quarantine objects, and read object metadata/ranges for completion verification. Clients must retain it securely until completion. The signed PUT URL is also a short-lived bearer capability. Neither value should be logged, copied into analytics, or exposed in public pages.
 
 
 ## Asynchronous worker implementation status
