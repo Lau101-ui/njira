@@ -10,7 +10,7 @@ export const CREATOR_MEDIA_PROJECT_LIMITS = Object.freeze({
   total: 23
 });
 
-export const CREATOR_MEDIA_UPLOAD_TTL_MS = 15 * 60 * 1000;
+export const CREATOR_MEDIA_UPLOAD_TTL_MS = 15 * 60 * 1000;\nexport const CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS = 24 * 60 * 60 * 1000;
 
 export const CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES = 16 * 1024 * 1024;
 
