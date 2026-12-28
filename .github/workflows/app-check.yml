@@ -25,7 +25,7 @@ jobs:
           node-version: 22
       - run: npm install
       - name: Dependency vulnerability report
-        run: npm audit --json || true
+        run: npm audit --audit-level=high
       - run: npm run test:scanner
       - run: npm run db:validate
       - run: npm run typecheck
