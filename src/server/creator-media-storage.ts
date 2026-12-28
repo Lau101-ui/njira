@@ -91,7 +91,7 @@ export async function createCreatorMediaPartUploadUrl(input: {
  * not trusted from the browser. R2 requires equal-sized non-final parts.
  */
 export async function completeCreatorMediaMultipartUpload(input: {
-  objectKey: string; uploadId: string; expectedSizeBytes: number; assetId: string;
+  objectKey: string; uploadId: string; expectedSizeBytes: number;
 }): Promise<void> {
   const { client, bucket } = getCreatorMediaStorage();
   const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
