@@ -152,6 +152,7 @@ export async function POST(request: Request) {
           uploadMode: "MULTIPART", partSizeBytes: CREATOR_MEDIA_MULTIPART_PART_SIZE,
           partCount, partUrlEndpoint: `/api/creator-media/assets/${created.asset.id}/parts/{partNumber}/url`,
           completeEndpoint: `/api/creator-media/assets/${created.asset.id}/complete`,
+          resumeEndpoint: `/api/creator-media/assets/${created.asset.id}/resume`,
           abortEndpoint: `/api/creator-media/assets/${created.asset.id}/abort`,
           expiresAt: created.asset.uploadExpiresAt.toISOString(), status: "INITIATED"
         }
