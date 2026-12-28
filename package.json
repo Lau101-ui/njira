@@ -11,7 +11,7 @@
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "postinstall": "prisma generate",
-    "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs"
+    "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs src/server/delivery-access.test.mjs"
   },
   "dependencies": {
     "next": "^15.5.31",
