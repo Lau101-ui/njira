@@ -4,7 +4,7 @@ import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
 import { deliveryStorageEnabled, getDeliveryStorage } from "@/server/delivery-storage";
-import { inspectDeliveryFile, scanDeliveryFile } from "@/server/delivery-file-validation";
+import { inspectDeliveryFile, scanDeliveryFile, type CheckedDeliveryFile } from "@/server/delivery-file-validation";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -47,7 +47,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!files.length || files.length > MAX_FILES) return NextResponse.json({ error: "Attach between 1 and 5 files." }, { status: 400 });
   if (files.reduce((sum, file) => sum + file.size, 0) > MAX_TOTAL_BYTES) return NextResponse.json({ error: "The combined upload limit is 4 MB." }, { status: 413 });
 
-  const checked = [];
+  const checked: CheckedDeliveryFile[] = [];
   try {
     for (const file of files) {
       const inspected = await inspectDeliveryFile(file);
