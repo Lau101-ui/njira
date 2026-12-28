@@ -123,7 +123,7 @@ export async function POST(request: Request) {
         },
         select: { id: true, uploadExpiresAt: true }
       });
-      return { asset, objectKey };
+      return { asset, objectKey, uploadToken };
     });
 
     const signed = await createCreatorMediaUploadUrl({
@@ -138,6 +138,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       data: {
         assetId: created.asset.id,
+        uploadToken: created.uploadToken,
         uploadUrl: signed.url,
         method: "PUT",
         headers: { "Content-Type": contentType },
