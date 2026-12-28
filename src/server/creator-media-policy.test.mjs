@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  CREATOR_MEDIA_LIMITS,\n  CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS,
+  CREATOR_MEDIA_LIMITS,
+  CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS,
   validateCreatorMediaUpload,
   validateCreatorProjectMediaCounts,
   canTransitionCreatorMediaStatus,
