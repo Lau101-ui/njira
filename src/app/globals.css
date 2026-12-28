@@ -349,3 +349,22 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .brief-publish-action button:disabled{opacity:.55;cursor:wait}
 .brief-publish-action small{max-width:190px;color:#b75e43;font:9px/1.5 var(--body);text-align:right}
 @media(max-width:560px){.brief-publish-action{align-items:flex-start}.brief-publish-action small{text-align:left}}
+
+/* Proposal review in the client and creator workspaces */
+.proposal-review-list{margin-top:28px;border-top:1px solid rgba(16,35,38,.14)}
+.proposal-review-item{display:grid;grid-template-columns:minmax(0,1fr) 190px;gap:22px;padding:22px 0;border-bottom:1px solid rgba(16,35,38,.12)}
+.proposal-review-item>div>strong{font:500 18px var(--display);color:#102326}
+.proposal-review-item>div>p{margin:5px 0;color:#829188;font:9px/1.6 var(--mono)}
+.proposal-review-item>div>.proposal-message{margin-top:13px;max-width:650px;color:#536c60;font:12px/1.8 var(--body);white-space:pre-wrap}
+.proposal-review-item>aside{display:flex;flex-direction:column;align-items:flex-end;gap:7px;text-align:right}
+.proposal-review-item>aside>strong{font:500 18px var(--display);color:#102326}
+.proposal-review-item>aside>span,.proposal-review-item>aside>b{font:8px var(--mono);color:#829188}
+.proposal-review-item>aside>b{color:#b75e43;font-weight:500;letter-spacing:.07em}
+.verified-mark{font:8px var(--mono);color:#b75e43}
+.proposal-decision-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px;margin-top:8px}
+.proposal-decision-control{display:inline-flex;flex-direction:column;align-items:flex-end;gap:4px}
+.proposal-decision-control button{border:1px solid rgba(16,35,38,.25);background:transparent;color:#102326;padding:8px 9px;font:8px var(--mono);cursor:pointer}
+.proposal-decision-control:last-child button{background:#102326;color:#f2f0e8}
+.proposal-decision-control button:disabled{opacity:.5;cursor:wait}
+.proposal-decision-control small{max-width:180px;color:#b75e43;font:9px/1.5 var(--body)}
+@media(max-width:620px){.proposal-review-item{grid-template-columns:1fr}.proposal-review-item>aside{align-items:flex-start;text-align:left}.proposal-decision-actions{justify-content:flex-start}}
