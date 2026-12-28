@@ -30,12 +30,12 @@ export function getDeliveryStorage() {
   return { client, bucket };
 }
 
-export async function createDeliveryDownloadUrl(objectKey: string): Promise<string> {
+export async function createDeliveryDownloadUrl(objectKey: string, originalName: string): Promise<string> {
   const { client, bucket } = getDeliveryStorage();
   const { GetObjectCommand } = await import("@aws-sdk/client-s3");
   return getSignedUrl(client, new GetObjectCommand({
     Bucket: bucket,
     Key: objectKey,
-    ResponseContentDisposition: "attachment"
+    ResponseContentDisposition: `attachment; filename="${originalName.replace(/["\\\\]/g, "_")}"`
   }), { expiresIn: 60 });
 }
