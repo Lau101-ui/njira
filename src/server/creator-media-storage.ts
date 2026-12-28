@@ -9,7 +9,8 @@ import {
   ListPartsCommand,
   CompleteMultipartUploadCommand,
   AbortMultipartUploadCommand,
-  DeleteObjectCommand
+  DeleteObjectCommand,
+  type ListPartsCommandOutput
 } from "@aws-sdk/client-s3";
 import { fileTypeFromBuffer } from "file-type";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
