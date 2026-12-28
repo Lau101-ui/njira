@@ -4,7 +4,7 @@
 
 Creator portfolio media and project showcase previews are a separate product capability from private milestone delivery. Do not apply the milestone-delivery endpoint's 3 MB per-file / 4 MB aggregate limits to portfolio media.
 
-This document defines the implementation boundary and rollout contract. It does not claim that media uploads, transcoding, scanning workers, or CDN delivery are deployed.
+This document defines the implementation boundary and rollout contract. The Prisma metadata foundation now exists (`CreatorPortfolioProject`, `CreatorMediaAsset`, and `CreatorMediaDerivative`), but upload routes, multipart orchestration, transcoding, scanning workers, and CDN delivery are not implemented or deployed.
 
 ## Media classes
 
@@ -12,7 +12,7 @@ This document defines the implementation boundary and rollout contract. It does 
 2. **Project showcase media** — preview assets attached to a public project/listing or a client brief. Visibility follows the parent resource's publication and access rules.
 3. **Private milestone deliverables** — final work exchanged only between the assigned creator and client. Keep using the existing delivery workflow and its stricter controls.
 
-Do not reuse a public portfolio-media URL for a private deliverable. Do not expose original camera files or full-resolution masters by default.
+Do not reuse a public portfolio-media URL for a private deliverable. Do not expose original camera files or full-resolution masters by default. The new schema stores private object keys, upload expiry, expected/actual byte counts, checksums, processing state, and derivative metadata; it does not itself enforce upload policy or visibility.
 
 ## Proposed initial limits (configurable policy, not yet enforced)
 
