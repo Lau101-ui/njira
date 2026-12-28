@@ -32,6 +32,7 @@ export default function HomePage() {
         <p className="home-origin">An independent creative network<br />Rooted in Malawi. Connected everywhere.</p>
         <nav aria-label="Main navigation">
           <Link href="/creators">People</Link>
+          <Link href="/projects">Projects</Link>
           <Link href="/tools">Tools</Link>
           <Link href="/login">Sign in</Link>
           <Link className="home-join" href="/sign-up">Create an account</Link>
