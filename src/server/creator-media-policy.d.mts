@@ -2,7 +2,8 @@ export type CreatorMediaType = "IMAGE" | "VIDEO" | "PDF";
 
 export const CREATOR_MEDIA_LIMITS: Readonly<Record<CreatorMediaType, number>>;
 export const CREATOR_MEDIA_PROJECT_LIMITS: Readonly<{ images: number; videos: number; total: number }>;
-export const CREATOR_MEDIA_UPLOAD_TTL_MS: number;\nexport const CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS: number;
+export const CREATOR_MEDIA_UPLOAD_TTL_MS: number;
+export const CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS: number;
 
 export function validateCreatorMediaUpload(input: {
   type: string;
