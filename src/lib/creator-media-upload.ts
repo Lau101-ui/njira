@@ -117,7 +117,6 @@ function wait(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 async function uploadPartWithRetry(input: {
-  assetId: string;
   token: string;
   endpoint: string;
   partNumber: number;
@@ -157,7 +156,6 @@ async function uploadPartWithRetry(input: {
 function reportProgress(
   assetId: string,
   fileSize: number,
-  partSize: number,
   loadedByPart: Map<number, number>,
   onProgress?: (progress: CreatorMediaUploadProgress) => void
 ) {
