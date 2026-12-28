@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
-import { abortCreatorMediaMultipartUpload, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
+import { abortCreatorMediaMultipartUpload, creatorMediaStorageEnabled, deleteCreatorMediaQuarantineObject } from "@/server/creator-media-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
