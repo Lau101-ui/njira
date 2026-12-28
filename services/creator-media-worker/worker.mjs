@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { PrismaClient } from "@prisma/client";
-import { S3Client, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
 
@@ -27,8 +27,8 @@ const s3 = new S3Client({
   endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
   forcePathStyle: true,
   credentials: {
-    accessKeyId: required("R2_CREATOR_MEDIA_ACCESS_KEY_ID"),
-    secretAccessKey: required("R2_CREATOR_MEDIA_SECRET_ACCESS_KEY")
+    accessKeyId: required("R2_CREATOR_MEDIA_WORKER_ACCESS_KEY_ID"),
+    secretAccessKey: required("R2_CREATOR_MEDIA_WORKER_SECRET_ACCESS_KEY")
   }
 });
 const CLAMAV_HOST = process.env.CREATOR_MEDIA_CLAMAV_HOST || "clamav";
@@ -183,6 +183,7 @@ async function uploadDerivative(asset, derivative) {
 }
 
 async function processAsset(asset) {
+  const uploadedDerivativeKeys = [];
   const directory = await mkdtemp(join(tmpdir(), "njira-media-"));
   try {
     const downloaded = await downloadOriginal(asset, directory);
@@ -203,7 +204,11 @@ async function processAsset(asset) {
     else throw new Error("MEDIA_TYPE_UNSUPPORTED");
 
     const records = [];
-    for (const output of outputs) records.push(await uploadDerivative(asset, output));
+    for (const output of outputs) {
+      const record = await uploadDerivative(asset, output);
+      uploadedDerivativeKeys.push(record.objectKey);
+      records.push(record);
+    }
     await prisma.$transaction(async (tx) => {
       for (const record of records) {
         await tx.creatorMediaDerivative.upsert({
@@ -219,6 +224,7 @@ async function processAsset(asset) {
     });
     console.log(JSON.stringify({ event: "creator_media_ready", assetId: asset.id, derivativeCount: records.length }));
   } catch (error) {
+    await Promise.all(uploadedDerivativeKeys.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key })).catch(() => undefined)));
     const code = error instanceof Error ? error.message.slice(0, 100) : "PROCESSING_FAILED";
     const infected = code === "MALWARE_DETECTED";
     await prisma.creatorMediaAsset.updateMany({
@@ -232,6 +238,13 @@ async function processAsset(asset) {
 }
 
 async function tick() {
+  // Processing has a hard upper bound below 45 minutes. Mark abandoned claims for
+  // operator review rather than silently leaving assets stuck in SCANNING/PROCESSING.
+  const staleBefore = new Date(Date.now() - 45 * 60 * 1000);
+  await prisma.creatorMediaAsset.updateMany({
+    where: { status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] }, updatedAt: { lt: staleBefore } },
+    data: { status: "PROCESSING_FAILED", processingErrorCode: "WORKER_LEASE_EXPIRED" }
+  });
   const candidates = await prisma.creatorMediaAsset.findMany({
     where: { status: "UPLOADED" }, orderBy: { uploadedAt: "asc" }, take: 3
   });
