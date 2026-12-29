@@ -10,6 +10,7 @@ import { PrismaClient } from "@prisma/client";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand, ListObjectsV2Command, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
+import { buildLeaseFenceWhere } from "./worker-lease.mjs";
 
 const prisma = new PrismaClient();
 const required = (name) => {
@@ -195,12 +196,7 @@ async function processAsset(asset) {
     heartbeatRunning = true;
     try {
       const renewed = await prisma.creatorMediaAsset.updateMany({
-        where: {
-          id: asset.id,
-          status: { in: ["SCANNING", "PROCESSING"] },
-          workerLeaseToken: asset.workerLeaseToken,
-          workerLeaseExpiresAt: { gt: new Date() }
-        },
+        where: buildLeaseFenceWhere({ id: asset.id, status: ["SCANNING", "PROCESSING"], token: asset.workerLeaseToken }),
         data: { workerLeaseExpiresAt: new Date(Date.now() + 45 * 60 * 1000) }
       });
       if (renewed.count !== 1) leaseLost = true;
@@ -226,12 +222,7 @@ async function processAsset(asset) {
     await scanFile(downloaded.path, downloaded.bytes);
 
     const current = await prisma.creatorMediaAsset.updateMany({
-      where: {
-        id: asset.id,
-        status: "SCANNING",
-        workerLeaseToken: asset.workerLeaseToken,
-        workerLeaseExpiresAt: { gt: new Date() }
-      },
+      where: buildLeaseFenceWhere({ id: asset.id, status: "SCANNING", token: asset.workerLeaseToken }),
       data: { scannedAt: new Date(), sha256: downloaded.sha256, actualSizeBytes: BigInt(downloaded.bytes), detectedContentType: detected.mime, status: "PROCESSING" }
     });
     if (current.count !== 1) throw new Error("ASSET_STATE_CHANGED");
@@ -257,7 +248,7 @@ async function processAsset(asset) {
         });
       }
       const ready = await tx.creatorMediaAsset.updateMany({
-        where: { id: asset.id, status: "PROCESSING", workerLeaseToken: asset.workerLeaseToken, workerLeaseExpiresAt: { gt: new Date() } },
+        where: buildLeaseFenceWhere({ id: asset.id, status: "PROCESSING", token: asset.workerLeaseToken }),
         data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null, workerLeaseToken: null, workerLeaseExpiresAt: null }
       });
       if (ready.count !== 1) throw new Error("ASSET_STATE_CHANGED");
@@ -546,22 +537,12 @@ async function tick() {
     });
     if (!claimed.count) continue;
     const scanning = await prisma.creatorMediaAsset.updateMany({
-      where: {
-        id: candidate.id,
-        status: "QUARANTINED",
-        workerLeaseToken: leaseToken,
-        workerLeaseExpiresAt: { gt: new Date() }
-      },
+      where: buildLeaseFenceWhere({ id: candidate.id, status: "QUARANTINED", token: leaseToken }),
       data: { status: "SCANNING" }
     });
     if (scanning.count) {
       const asset = await prisma.creatorMediaAsset.findFirst({
-        where: {
-          id: candidate.id,
-          status: "SCANNING",
-          workerLeaseToken: leaseToken,
-          workerLeaseExpiresAt: { gt: new Date() }
-        }
+        where: buildLeaseFenceWhere({ id: candidate.id, status: "SCANNING", token: leaseToken })
       });
       if (asset) await processAsset(asset);
     }
