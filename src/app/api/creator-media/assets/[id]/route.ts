@@ -31,17 +31,20 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     return NextResponse.json({ data: { assetId: id, deleted: true, cleanupPending: asset.processingErrorCode === "MEDIA_DELETE_PENDING" || asset.processingErrorCode === "ABORT_CLEANUP_PENDING" } });
   }
 
-  const invalidated = await prisma.creatorMediaAsset.updateMany({
-    where: { id, creatorId: user.creatorProfile.id, status: asset.status },
-    data: {
-      status: "DELETED",
-      visibility: "PRIVATE",
-      projectId: null,
-      sortOrder: 0,
-      processingErrorCode: "MEDIA_DELETE_PENDING",
-      uploadExpiresAt: new Date(Date.now() - 11 * 60 * 1000),
-      uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
-    }
+  const invalidated = await prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${user.creatorProfile!.id})::bigint)`;
+    return tx.creatorMediaAsset.updateMany({
+      where: { id, creatorId: user.creatorProfile!.id, status: asset.status },
+      data: {
+        status: "DELETED",
+        visibility: "PRIVATE",
+        projectId: null,
+        sortOrder: 0,
+        processingErrorCode: "MEDIA_DELETE_PENDING",
+        uploadExpiresAt: new Date(Date.now() - 11 * 60 * 1000),
+        uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
+      }
+    });
   });
   if (invalidated.count !== 1) return error("The media asset changed. Refresh and try again.", 409);
   return NextResponse.json({
