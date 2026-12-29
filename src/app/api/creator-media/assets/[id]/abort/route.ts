@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
-import { abortCreatorMediaMultipartUpload, creatorMediaStorageEnabled, deleteCreatorMediaQuarantineObject } from "@/server/creator-media-storage";
+import { creatorMediaStorageEnabled } from "@/server/creator-media-storage";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -45,27 +45,17 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     data: {
       status: "DELETED",
       processingErrorCode: "ABORT_CLEANUP_PENDING",
-      uploadExpiresAt: new Date(Date.now() - 11 * 60 * 1000),
+      // Keep the cleanup marker until the worker's 11-minute grace period has
+      // elapsed. Part URLs can remain usable for 10 minutes after this request;
+      // aborting/deleting immediately can race an in-flight signed UploadPart.
+      uploadExpiresAt: new Date(),
       uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
     }
   });
   if (invalidated.count !== 1) return fail("The upload changed while it was being aborted.", 409);
 
-  try {
-    if (asset.storageUploadId) {
-      await abortCreatorMediaMultipartUpload({ objectKey: asset.originalObjectKey, uploadId: asset.storageUploadId });
-    }
-    await deleteCreatorMediaQuarantineObject(asset.originalObjectKey);
-    await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
-      data: { storageUploadId: null, processingErrorCode: null }
-    });
-    return NextResponse.json({ data: { assetId: asset.id, status: "DELETED" } });
-  } catch {
-    console.error("NJIRA creator media abort cleanup failed for asset:", asset.id);
-    return NextResponse.json({
-      data: { assetId: asset.id, status: "DELETED", cleanupPending: true },
-      error: "The upload was cancelled, but storage cleanup is pending."
-    }, { status: 202 });
-  }
+  return NextResponse.json({
+    data: { assetId: asset.id, status: "DELETED", cleanupPending: true },
+    message: "The upload was cancelled. Storage cleanup will run after outstanding upload URLs expire."
+  }, { status: 202 });
 }
