@@ -321,6 +321,7 @@ const RECONCILIATION_INTERVAL_MS = Number(process.env.CREATOR_MEDIA_RECONCILIATI
 const ORPHAN_GRACE_MS = Number(process.env.CREATOR_MEDIA_ORPHAN_GRACE_MS || 48 * 60 * 60 * 1000);
 const ORPHAN_DELETE_ENABLED = process.env.CREATOR_MEDIA_ORPHAN_DELETE_ENABLED === "true";
 let lastReconciliationAt = 0;
+let readyAssetOffset = 0;
 
 
 async function objectExists(objectKey) {
@@ -412,16 +413,28 @@ async function reconcileStorage() {
 
   // Check a bounded sample of READY assets. Missing objects are reported, never
   // auto-republished or silently deleted; operator review is required.
-  const readyAssets = await prisma.creatorMediaAsset.findMany({
+  const readyAssetSelect = {
+    id: true,
+    originalObjectKey: true,
+    derivatives: { select: { id: true, objectKey: true } }
+  };
+  let readyAssets = await prisma.creatorMediaAsset.findMany({
     where: { status: "READY" },
-    orderBy: { updatedAt: "asc" },
+    orderBy: { id: "asc" },
+    skip: readyAssetOffset,
     take: 25,
-    select: {
-      id: true,
-      originalObjectKey: true,
-      derivatives: { select: { id: true, objectKey: true } }
-    }
+    select: readyAssetSelect
   });
+  if (readyAssets.length === 0 && readyAssetOffset > 0) {
+    readyAssetOffset = 0;
+    readyAssets = await prisma.creatorMediaAsset.findMany({
+      where: { status: "READY" },
+      orderBy: { id: "asc" },
+      take: 25,
+      select: readyAssetSelect
+    });
+  }
+  readyAssetOffset += readyAssets.length;
   for (const asset of readyAssets) {
     const originalExists = await objectExists(asset.originalObjectKey);
     if (!originalExists) {
