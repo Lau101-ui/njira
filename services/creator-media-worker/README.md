@@ -29,6 +29,9 @@ docker build -f services/creator-media-worker/Dockerfile -t njira-creator-media-
 - `CREATOR_MEDIA_CLAMAV_HOST` (defaults to `clamav`)
 - `CREATOR_MEDIA_CLAMAV_PORT` (defaults to `3310`)
 - Optional `WORKER_POLL_MS` (defaults to 3000)
+- Optional `CREATOR_MEDIA_RECONCILIATION_INTERVAL_MS` (defaults to 30 minutes)
+- Optional `CREATOR_MEDIA_ORPHAN_GRACE_MS` (defaults to 48 hours)
+- `CREATOR_MEDIA_ORPHAN_DELETE_ENABLED` (defaults to `false`; keep false until inventory has been reviewed)
 
 Do not reuse the web uploader or milestone-delivery credentials.
 
@@ -36,7 +39,9 @@ Do not reuse the web uploader or milestone-delivery credentials.
 
 Scope the worker key to the dedicated creator-media bucket and required prefixes only:
 
+- List objects only under `quarantine/creator-media/*` and `derivatives/creator-media/*` for periodic reconciliation.
 - Read and delete originals under `quarantine/creator-media/*`.
+- Read metadata (`HeadObject`) for originals and derivatives during reconciliation.
 - Abort multipart sessions for quarantine objects when a creator cancels or deletes an upload.
 - The separate web signing key needs `GetObject` permission under `derivatives/creator-media/*` so the public preview endpoint can issue short-lived signed reads.
 - Delete originals under `quarantine/creator-media/*` only for expired/cancelled cleanup.
@@ -75,3 +80,19 @@ Before enabling `NJIRA_CREATOR_MEDIA_UPLOADS_ENABLED`:
 7. Confirm monitoring and cleanup behavior before enabling creator uploads.
 
 The committed worker code is not evidence of a deployed or production-tested pipeline.
+
+
+## Storage reconciliation and alerting
+
+Every 30 minutes by default, the worker inventories the two dedicated prefixes using paginated ListObjectsV2 calls. It checks old objects against their database references and emits structured events for orphan candidates. Objects younger than the 48-hour grace period are never considered for orphan cleanup. Orphan deletion is dry-run by default; keep CREATOR_MEDIA_ORPHAN_DELETE_ENABLED=false until operators have reviewed candidate counts and confirmed that the bucket contains no legacy or externally managed objects. Enabling deletion is an explicit operational decision and should be done only after a staging rehearsal and backup/retention review.
+
+The worker also checks a bounded sample of 25 oldest-updated READY assets per reconciliation cycle for missing originals and derivatives. Missing objects are logged for operator investigation; the worker does not silently change publication state or delete database records.
+
+Forward worker stdout/stderr to a central log system and alert on:
+- Any creator_media_ready_original_missing or creator_media_ready_derivative_missing event (high priority).
+- Any creator_media_storage_cleanup_failed event persisting across two reconciliation cycles.
+- Any creator_media_reconciliation_failed event, or repeated inventoryTruncated=true results.
+- A sustained rise in PROCESSING_FAILED, REJECTED, or WORKER_LEASE_EXPIRED assets.
+- Reconciliation duration or scan latency rising beyond the worker's normal baseline.
+
+Reconciliation is deliberately conservative: it does not repair database references, restore missing objects, or automatically republish media. Investigate the asset and object history before manual repair. Do not log presigned URLs, upload tokens, credentials, raw filenames, or full object keys.
