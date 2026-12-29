@@ -19,6 +19,7 @@ type UploadOptions = {
   onUploadToken?: (assetId: string, uploadToken: string) => void;
   onProgress?: (progress: CreatorMediaUploadProgress) => void;
   signal?: AbortSignal;
+  idempotencyKey?: string;
 };
 
 type ApiError = { error?: string };
@@ -29,6 +30,7 @@ type SingleIntent = {
   uploadMode: "SINGLE_PUT";
   uploadUrl: string;
   headers: Record<string, string>;
+  completeEndpoint?: string;
 };
 
 type MultipartIntent = {
@@ -45,6 +47,38 @@ type MultipartIntent = {
   expectedSizeBytes?: number;
   expectedDisplayName?: string;
 };
+
+
+type RecoveryIntent = {
+  assetId: string;
+  status: "INITIATED" | "UPLOADED" | "QUARANTINED" | "SCANNING" | "PROCESSING" | "READY" | "REJECTED" | "PROCESSING_FAILED" | "DELETED";
+  recoveryRequired?: boolean;
+  resumeEndpoint?: string;
+};
+
+async function getUploadIdempotencyKey(file: File, options: UploadOptions) {
+  if (options.idempotencyKey) return { key: options.idempotencyKey, storageKey: null as string | null };
+  const fingerprint = [
+    options.type, options.projectId ?? "", file.name, file.size, file.lastModified
+  ].join("\\0");
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprint));
+  const suffix = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  const storageKey = `njira:creator-media-upload:${suffix}`;
+  try {
+    const existing = sessionStorage.getItem(storageKey);
+    if (existing) return { key: existing, storageKey };
+    const key = crypto.randomUUID();
+    sessionStorage.setItem(storageKey, key);
+    return { key, storageKey };
+  } catch {
+    return { key: crypto.randomUUID(), storageKey: null };
+  }
+}
+
+function clearUploadIdempotencyKey(storageKey: string | null) {
+  if (!storageKey) return;
+  try { sessionStorage.removeItem(storageKey); } catch { /* storage may be unavailable */ }
+}
 
 function throwIfAborted(signal?: AbortSignal) {
   if (signal?.aborted) throw new DOMException("Upload cancelled.", "AbortError");
@@ -235,13 +269,14 @@ export async function uploadCreatorMediaFile(
   options: UploadOptions
 ): Promise<CreatorMediaUploadResult> {
   throwIfAborted(options.signal);
-  const intentResponse = await apiRequest<{ data: SingleIntent | MultipartIntent }>(
+  const idempotency = await getUploadIdempotencyKey(file, options);
+  let intentResponse = await apiRequest<{ data: SingleIntent | MultipartIntent | RecoveryIntent }>(
     "/api/creator-media/upload-intents",
     {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID()
+        "Idempotency-Key": idempotency.key
       },
       body: JSON.stringify({
         type: options.type,
@@ -252,13 +287,30 @@ export async function uploadCreatorMediaFile(
       })
     }
   );
-  const intent = intentResponse.data;
+  let intent = intentResponse.data;
+  if ("status" in intent) {
+    if (intent.status !== "INITIATED") {
+      clearUploadIdempotencyKey(idempotency.storageKey);
+      if (intent.status === "UPLOADED" || intent.status === "QUARANTINED"
+        || intent.status === "SCANNING" || intent.status === "PROCESSING" || intent.status === "READY") {
+        return { assetId: intent.assetId, status: "UPLOADED" };
+      }
+      throw new Error(`This upload cannot be resumed (status: ${intent.status}).`);
+    }
+    if (!intent.resumeEndpoint) throw new Error("The existing upload intent cannot be recovered.");
+    const recovered = await apiRequest<{ data: SingleIntent | MultipartIntent }>(
+      intent.resumeEndpoint, { method: "POST" }
+    );
+    intent = recovered.data;
+  }
   options.onIntentCreated?.(intent.assetId);
   options.onUploadToken?.(intent.assetId, intent.uploadToken);
   throwIfAborted(options.signal);
 
   if (intent.uploadMode === "MULTIPART") {
-    return uploadMultipart(file, intent, options.signal, options.onProgress);
+    const result = await uploadMultipart(file, intent, options.signal, options.onProgress);
+    clearUploadIdempotencyKey(idempotency.storageKey);
+    return result;
   }
 
   try {
@@ -280,9 +332,10 @@ export async function uploadCreatorMediaFile(
     if (!(error instanceof Error && error.message.includes("Storage upload failed (412)"))) throw error;
   }
   await apiRequest<{ data: CreatorMediaUploadResult }>(
-    `/api/creator-media/assets/${intent.assetId}/complete`,
+    intent.completeEndpoint ?? `/api/creator-media/assets/${intent.assetId}/complete`,
     { method: "POST", headers: { "x-upload-intent-token": intent.uploadToken } }
   );
+  clearUploadIdempotencyKey(idempotency.storageKey);
   return { assetId: intent.assetId, status: "UPLOADED" };
 }
 
