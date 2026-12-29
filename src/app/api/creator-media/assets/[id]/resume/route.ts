@@ -47,7 +47,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const uploadedPartNumbers = await listCreatorMediaMultipartParts({
       objectKey: asset.originalObjectKey,
       uploadId: asset.storageUploadId,
-      expectedSizeBytes
+      expectedSizeBytes,
+      assetId: asset.id
     });
     const uploadToken = randomBytes(32).toString("base64url");
     const updated = await prisma.creatorMediaAsset.updateMany({
