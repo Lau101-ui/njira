@@ -58,10 +58,20 @@ type RecoveryIntent = {
 
 async function getUploadIdempotencyKey(file: File, options: UploadOptions) {
   if (options.idempotencyKey) return { key: options.idempotencyKey, storageKey: null as string | null };
-  const fingerprint = [
+  // Include bounded file samples so two different files with identical names,
+  // sizes and timestamps do not accidentally share an upload intent.
+  const head = new Uint8Array(await file.slice(0, 64 * 1024).arrayBuffer());
+  const tail = file.size > 64 * 1024
+    ? new Uint8Array(await file.slice(Math.max(0, file.size - 64 * 1024)).arrayBuffer())
+    : new Uint8Array();
+  const metadata = new TextEncoder().encode([
     options.type, options.projectId ?? "", file.name, file.size, file.lastModified
-  ].join("\\0");
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(fingerprint));
+  ].join("\\0"));
+  const fingerprintBytes = new Uint8Array(metadata.length + head.length + tail.length);
+  fingerprintBytes.set(metadata, 0);
+  fingerprintBytes.set(head, metadata.length);
+  fingerprintBytes.set(tail, metadata.length + head.length);
+  const digest = await crypto.subtle.digest("SHA-256", fingerprintBytes);
   const suffix = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   const storageKey = `njira:creator-media-upload:${suffix}`;
   try {
