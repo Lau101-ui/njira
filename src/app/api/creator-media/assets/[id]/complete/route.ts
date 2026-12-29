@@ -80,7 +80,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (error instanceof Error && error.name === "PreconditionFailed") {
       await prisma.creatorMediaAsset.updateMany({
         where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadIntentTokenHash: asset.uploadIntentTokenHash },
-        data: { status: "REJECTED", rejectionCode: "CREATOR_MEDIA_OBJECT_ALREADY_EXISTS" }
+        data: { status: "REJECTED", rejectionCode: "CREATOR_MEDIA_OBJECT_ALREADY_EXISTS", processingErrorCode: "REJECTED_CLEANUP_PENDING" }
       });
       return fail("A quarantine object already exists for this upload. The intent has been rejected.", 422);
     }
@@ -89,7 +89,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       || code === "CREATOR_MEDIA_EMPTY_OBJECT") {
       await prisma.creatorMediaAsset.updateMany({
         where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadIntentTokenHash: asset.uploadIntentTokenHash },
-        data: { status: "REJECTED", rejectionCode: code }
+        data: { status: "REJECTED", rejectionCode: code, processingErrorCode: "REJECTED_CLEANUP_PENDING" }
       });
       return fail("The uploaded object failed integrity or file-signature checks.", 422);
     }
