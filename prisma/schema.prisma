@@ -1008,6 +1008,8 @@ model CreatorMediaAsset {
   processedAt         DateTime?
   rejectionCode       String?
   processingErrorCode String?
+  workerLeaseToken    String?
+  workerLeaseExpiresAt DateTime?
   createdAt           DateTime              @default(now())
   updatedAt           DateTime              @updatedAt
   creator             CreatorProfile        @relation(fields: [creatorId], references: [id], onDelete: Cascade)
@@ -1018,6 +1020,7 @@ model CreatorMediaAsset {
   @@index([creatorId, status, createdAt])
   @@index([projectId, status])
   @@index([status, uploadExpiresAt])
+  @@index([status, workerLeaseExpiresAt])
 }
 
 /// Generated preview objects only. Never store public derivative URLs supplied by
