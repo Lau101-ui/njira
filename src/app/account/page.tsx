@@ -12,6 +12,7 @@ import { MilestonePlanForm } from "@/components/milestone-plan-form";
 import { MilestoneActionButton } from "@/components/milestone-action-button";
 import { MilestoneDeliveryPanel } from "@/components/milestone-delivery-panel";
 import { CreatorMediaUploader } from "@/components/creator-media-uploader";
+import { CreatorPortfolioManager } from "@/components/creator-portfolio-manager";
 
 export const dynamic = "force-dynamic";
 
@@ -27,6 +28,10 @@ export default async function AccountPage() {
         listings: { where: { status: "DRAFT" }, select: { id: true } },
         mediaAssets: { orderBy: { createdAt: "desc" }, take: 12, select: {
           id: true, type: true, status: true, displayName: true, expectedSizeBytes: true, actualSizeBytes: true, createdAt: true
+        } },
+        portfolioProjects: { orderBy: { createdAt: "desc" }, select: {
+          id: true, title: true, description: true, slug: true, isPublished: true,
+          media: { where: { status: "READY", visibility: "PRIVATE", type: { in: ["IMAGE", "VIDEO"] } }, select: { id: true, type: true } }
         } },
         proposals: { orderBy: { createdAt: "desc" }, select: {
           id: true, coverMessage: true, amount: true, currency: true, estimatedDays: true, status: true, createdAt: true,
@@ -70,12 +75,19 @@ export default async function AccountPage() {
         <div><span>VISIBILITY</span><strong>{creator ? "PROFILE + LISTINGS" : "PRIVATE"}</strong></div>
       </div>
       {user.creatorProfile && <CreatorProfileEditor profile={user.creatorProfile}/>}
-      {user.creatorProfile && <CreatorMediaUploader assets={user.creatorProfile.mediaAssets.map((asset) => ({
-        ...asset,
-        expectedSizeBytes: Number(asset.expectedSizeBytes),
-        actualSizeBytes: asset.actualSizeBytes === null ? null : Number(asset.actualSizeBytes),
-        createdAt: asset.createdAt.toISOString()
-      }))}/>}
+      {user.creatorProfile && <CreatorPortfolioManager
+        handle={user.creatorProfile.handle}
+        initialProjects={user.creatorProfile.portfolioProjects}
+      />}
+      {user.creatorProfile && <CreatorMediaUploader
+        projects={user.creatorProfile.portfolioProjects.map(({ id, title }) => ({ id, title }))}
+        assets={user.creatorProfile.mediaAssets.map((asset) => ({
+          ...asset,
+          expectedSizeBytes: Number(asset.expectedSizeBytes),
+          actualSizeBytes: asset.actualSizeBytes === null ? null : Number(asset.actualSizeBytes),
+          createdAt: asset.createdAt.toISOString()
+        }))}
+      />}
       {!creator && user.briefs.length > 0 && <section className="workspace-panel brief-drafts-panel"><p className="eyebrow">YOUR PROJECTS</p><h2>Briefs and responses.</h2><p className="workspace-copy">Drafts are private. Published briefs are visible to creators, and only you can review proposals sent to your projects.</p><div className="brief-draft-list">{user.briefs.map((brief) => <article className="brief-draft-row" key={brief.id}><div><span>{new Date(brief.createdAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"})} · {brief.proposals.length} proposal{brief.proposals.length===1?"":"s"}</span><h3>{brief.title}</h3><p>{brief.description.length > 150 ? brief.description.slice(0,147).trimEnd()+"…" : brief.description}</p><div className="proposal-review-list">{brief.proposals.map((proposal) => <div className="proposal-review-item" key={proposal.id}><div><strong>{proposal.creator.displayName}</strong>{proposal.creator.isVerified && <span className="verified-mark"> VERIFIED</span>}<p>{proposal.creator.headline || proposal.creator.city || "NJIRA creator"} · @{proposal.creator.handle}</p><p className="proposal-message">{proposal.coverMessage}</p></div><aside><strong>{Number(proposal.amount).toLocaleString("en-MW")} {proposal.currency}</strong><span>{proposal.estimatedDays ? proposal.estimatedDays+" days" : "Timeline not stated"}</span><b>{proposal.status}</b>{(proposal.status==="SUBMITTED"||proposal.status==="SHORTLISTED") && <div className="proposal-decision-actions"><ProposalDecisionButton proposalId={proposal.id} action="SHORTLIST" label="Shortlist"/><ProposalDecisionButton proposalId={proposal.id} action="DECLINE" label="Decline"/><ProposalDecisionButton proposalId={proposal.id} action="ACCEPT" label="Accept proposal"/></div>}</aside>{proposal.status === "ACCEPTED" && (proposal.milestones.length ? <div className="milestone-list">{proposal.milestones.map((milestone) => <article className="milestone-item" key={milestone.id}><div><strong>{milestone.title}</strong>{milestone.description && <p>{milestone.description}</p>}<span>{milestone.dueAt ? "Due " + new Date(milestone.dueAt).toLocaleDateString("en-MW",{day:"numeric",month:"short",year:"numeric"}) : "No due date"}</span></div><aside><b>{Number(milestone.amount).toLocaleString("en-MW")} {milestone.currency}</b><strong>{milestone.status}</strong>{milestone.status === "SUBMITTED" && <><MilestoneActionButton milestoneId={milestone.id} action="APPROVE" label="Approve"/><MilestoneActionButton milestoneId={milestone.id} action="REQUEST_REVISION" label="Request changes"/></>}</aside><MilestoneDeliveryPanel milestoneId={milestone.id} canUpload={false} submissions={milestone.submissions}/></article>)}</div> : <MilestonePlanForm proposalId={proposal.id} totalAmount={Number(proposal.amount)} currency={proposal.currency}/>)} </div>)}</div></div><div className="brief-draft-meta"><strong>{brief.status}</strong><span>{brief.budgetMin != null || brief.budgetMax != null ? [brief.budgetMin != null ? Number(brief.budgetMin).toLocaleString("en-MW") : "—", brief.budgetMax != null ? Number(brief.budgetMax).toLocaleString("en-MW") : "—"].join(" – ")+" "+brief.currency : "Budget not set"}</span>{brief.status==="DRAFT" && <PublishBriefButton briefId={brief.id}/>}</div></article>)}</div></section>}
       {creator && user.creatorProfile && (
         <section className="workspace-panel brief-drafts-panel">
