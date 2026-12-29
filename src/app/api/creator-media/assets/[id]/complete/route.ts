@@ -60,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       declaredContentType: asset.declaredContentType
     });
     const updated = await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadExpiresAt: { gt: new Date() } },
+      where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadExpiresAt: { gt: new Date() }, uploadIntentTokenHash: asset.uploadIntentTokenHash },
       data: {
         status: "UPLOADED",
         actualSizeBytes: BigInt(inspected.actualSizeBytes),
@@ -79,7 +79,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     if (error instanceof Error && error.name === "PreconditionFailed") {
       await prisma.creatorMediaAsset.updateMany({
-        where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
+        where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadIntentTokenHash: asset.uploadIntentTokenHash },
         data: { status: "REJECTED", rejectionCode: "CREATOR_MEDIA_OBJECT_ALREADY_EXISTS" }
       });
       return fail("A quarantine object already exists for this upload. The intent has been rejected.", 422);
@@ -88,7 +88,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       || code === "CREATOR_MEDIA_CONTENT_TYPE_MISMATCH" || code === "CREATOR_MEDIA_SIGNATURE_MISMATCH"
       || code === "CREATOR_MEDIA_EMPTY_OBJECT") {
       await prisma.creatorMediaAsset.updateMany({
-        where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
+        where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED", uploadIntentTokenHash: asset.uploadIntentTokenHash },
         data: { status: "REJECTED", rejectionCode: code }
       });
       return fail("The uploaded object failed integrity or file-signature checks.", 422);
