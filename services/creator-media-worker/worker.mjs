@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { PrismaClient } from "@prisma/client";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand, ListObjectsV2Command, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
 
@@ -317,8 +317,141 @@ async function cleanupAbandonedUploads() {
   }
 }
 
+const RECONCILIATION_INTERVAL_MS = Number(process.env.CREATOR_MEDIA_RECONCILIATION_INTERVAL_MS || 30 * 60 * 1000);
+const ORPHAN_GRACE_MS = Number(process.env.CREATOR_MEDIA_ORPHAN_GRACE_MS || 48 * 60 * 60 * 1000);
+const ORPHAN_DELETE_ENABLED = process.env.CREATOR_MEDIA_ORPHAN_DELETE_ENABLED === "true";
+let lastReconciliationAt = 0;
+
+async function reconcileStorage() {
+  const startedAt = Date.now();
+  const cutoff = new Date(Date.now() - ORPHAN_GRACE_MS);
+  let scanned = 0;
+  let orphanCandidates = 0;
+  let deletedOrphans = 0;
+  let missingOriginals = 0;
+  let missingDerivatives = 0;
+  let continuationToken;
+
+  // Inventory is paginated and bounded by the two dedicated media prefixes.
+  for (let page = 0; page < 20; page += 1) {
+    const listed = await s3.send(new ListObjectsV2Command({
+      Bucket: bucket,
+      Prefix: page === 0 ? "quarantine/creator-media/" : undefined,
+      ContinuationToken: continuationToken,
+      MaxKeys: 500
+    }));
+    for (const object of listed.Contents ?? []) {
+      if (!object.Key || !object.LastModified || object.LastModified >= cutoff) continue;
+      scanned += 1;
+      const reference = await prisma.creatorMediaAsset.findFirst({
+        where: { originalObjectKey: object.Key },
+        select: { id: true }
+      });
+      if (reference) continue;
+      orphanCandidates += 1;
+      console.warn(JSON.stringify({
+        event: "creator_media_orphan_candidate",
+        objectKey: object.Key,
+        ageHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
+        deletionEnabled: ORPHAN_DELETE_ENABLED
+      }));
+      if (ORPHAN_DELETE_ENABLED) {
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+        deletedOrphans += 1;
+      }
+    }
+    if (!listed.IsTruncated || !listed.NextContinuationToken) break;
+    continuationToken = listed.NextContinuationToken;
+  }
+
+  continuationToken = undefined;
+  for (let page = 0; page < 20; page += 1) {
+    const listed = await s3.send(new ListObjectsV2Command({
+      Bucket: bucket,
+      Prefix: "derivatives/creator-media/",
+      ContinuationToken: continuationToken,
+      MaxKeys: 500
+    }));
+    for (const object of listed.Contents ?? []) {
+      if (!object.Key || !object.LastModified || object.LastModified >= cutoff) continue;
+      scanned += 1;
+      const reference = await prisma.creatorMediaDerivative.findUnique({
+        where: { objectKey: object.Key },
+        select: { id: true }
+      });
+      if (reference) continue;
+      orphanCandidates += 1;
+      console.warn(JSON.stringify({
+        event: "creator_media_orphan_candidate",
+        objectKey: object.Key,
+        ageHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
+        deletionEnabled: ORPHAN_DELETE_ENABLED
+      }));
+      if (ORPHAN_DELETE_ENABLED) {
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: object.Key }));
+        deletedOrphans += 1;
+      }
+    }
+    if (!listed.IsTruncated || !listed.NextContinuationToken) break;
+    continuationToken = listed.NextContinuationToken;
+  }
+
+  // Check a bounded sample of READY assets. Missing objects are reported, never
+  // auto-republished or silently deleted; operator review is required.
+  const readyAssets = await prisma.creatorMediaAsset.findMany({
+    where: { status: "READY" },
+    orderBy: { updatedAt: "asc" },
+    take: 25,
+    select: {
+      id: true,
+      originalObjectKey: true,
+      derivatives: { select: { id: true, objectKey: true } }
+    }
+  });
+  for (const asset of readyAssets) {
+    const original = await s3.send(new HeadObjectCommand({
+      Bucket: bucket, Key: asset.originalObjectKey
+    })).catch(() => null);
+    if (!original) {
+      missingOriginals += 1;
+      console.error(JSON.stringify({ event: "creator_media_ready_original_missing", assetId: asset.id }));
+    }
+    for (const derivative of asset.derivatives) {
+      const exists = await s3.send(new HeadObjectCommand({
+        Bucket: bucket, Key: derivative.objectKey
+      })).then(() => true).catch(() => false);
+      if (!exists) {
+        missingDerivatives += 1;
+        console.error(JSON.stringify({
+          event: "creator_media_ready_derivative_missing",
+          assetId: asset.id,
+          derivativeId: derivative.id
+        }));
+      }
+    }
+  }
+
+  console.log(JSON.stringify({
+    event: "creator_media_reconciliation_complete",
+    scannedObjects: scanned,
+    orphanCandidates,
+    deletedOrphans,
+    missingOriginals,
+    missingDerivatives,
+    orphanDeletionEnabled: ORPHAN_DELETE_ENABLED,
+    durationMs: Date.now() - startedAt
+  }));
+}
+
 async function tick() {
   await cleanupAbandonedUploads();
+  if (Date.now() - lastReconciliationAt >= RECONCILIATION_INTERVAL_MS) {
+    lastReconciliationAt = Date.now();
+    try { await reconcileStorage(); }
+    catch (error) {
+      console.error(JSON.stringify({ event: "creator_media_reconciliation_failed", message: error instanceof Error ? error.message : "unknown" }));
+    }
+  }
   // Processing has a hard upper bound below 45 minutes. Mark abandoned claims for
   // operator review rather than silently leaving assets stuck in SCANNING/PROCESSING.
   const staleBefore = new Date(Date.now() - 45 * 60 * 1000);
