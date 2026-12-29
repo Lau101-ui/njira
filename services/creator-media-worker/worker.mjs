@@ -11,6 +11,7 @@ import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, Abor
 import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
 import { buildLeaseFenceWhere } from "./worker-lease.mjs";
+import { cleanupUploadedObjects, expectedDerivativeVariants, persistReadyDerivatives } from "./worker-finalization.mjs";
 
 const prisma = new PrismaClient();
 const required = (name) => {
@@ -241,21 +242,29 @@ async function processAsset(asset) {
     }
     if (leaseLost) throw new Error("WORKER_LEASE_LOST");
     await prisma.$transaction(async (tx) => {
-      for (const record of records) {
-        await tx.creatorMediaDerivative.upsert({
-          where: { assetId_variant: { assetId: record.assetId, variant: record.variant } },
-          create: record, update: record
-        });
-      }
-      const ready = await tx.creatorMediaAsset.updateMany({
-        where: buildLeaseFenceWhere({ id: asset.id, status: "PROCESSING", token: asset.workerLeaseToken }),
-        data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null, workerLeaseToken: null, workerLeaseExpiresAt: null }
+      await persistReadyDerivatives(tx, {
+        assetId: asset.id,
+        leaseWhere: buildLeaseFenceWhere({
+          id: asset.id, status: "PROCESSING", token: asset.workerLeaseToken
+        }),
+        expectedVariants: expectedDerivativeVariants(asset.type),
+        records,
+        processedAt: new Date()
       });
-      if (ready.count !== 1) throw new Error("ASSET_STATE_CHANGED");
     });
     console.log(JSON.stringify({ event: "creator_media_ready", assetId: asset.id, derivativeCount: records.length }));
   } catch (error) {
-    await Promise.all(uploadedDerivativeKeys.map((Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key })).catch(() => undefined)));
+    const cleanupFailures = await cleanupUploadedObjects(
+      uploadedDerivativeKeys,
+      (Key) => s3.send(new DeleteObjectCommand({ Bucket: bucket, Key }))
+    );
+    if (cleanupFailures.length) {
+      console.error(JSON.stringify({
+        event: "creator_media_derivative_cleanup_incomplete",
+        assetId: asset.id,
+        failedObjectCount: cleanupFailures.length
+      }));
+    }
     const code = error instanceof Error ? error.message.slice(0, 100) : "PROCESSING_FAILED";
     const rejectedCodes = new Set(["MALWARE_DETECTED", "CREATOR_MEDIA_SIGNATURE_MISMATCH", "CREATOR_MEDIA_SIZE_MISMATCH", "FILE_TOO_LARGE", "IMAGE_DIMENSIONS_INVALID", "VIDEO_PROFILE_UNSUPPORTED", "VIDEO_OUTPUT_TOO_LARGE", "PDF_PARSE_FAILED"]);
     const rejected = rejectedCodes.has(code);
