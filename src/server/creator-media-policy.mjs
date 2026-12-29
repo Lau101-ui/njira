@@ -4,6 +4,14 @@ export const CREATOR_MEDIA_LIMITS = Object.freeze({
   PDF: 50 * 1024 * 1024
 });
 
+export const CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES = 5 * 1024 * 1024 * 1024;
+
+export function validateCreatorMediaAccountStorage({ reservedBytes, requestedBytes }) {
+  if (typeof reservedBytes !== "bigint" || typeof requestedBytes !== "bigint" || reservedBytes < 0n || requestedBytes <= 0n) return { ok: false, code: "INVALID_STORAGE_QUOTA" };
+  if (reservedBytes + requestedBytes > BigInt(CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES)) return { ok: false, code: "ACCOUNT_STORAGE_LIMIT_REACHED" };
+  return { ok: true, remainingBytes: BigInt(CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES) - reservedBytes - requestedBytes };
+}
+
 export const CREATOR_MEDIA_PROJECT_LIMITS = Object.freeze({
   images: 20,
   videos: 3,
