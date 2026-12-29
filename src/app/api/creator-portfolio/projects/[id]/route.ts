@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
+import { canPublishCreatorPortfolioProject } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -41,7 +42,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       const readyCount = await prisma.creatorMediaAsset.count({
         where: { projectId: id, creatorId: user.creatorProfile.id, status: "READY", type: { in: ["IMAGE", "VIDEO"] } }
       });
-      if (readyCount === 0) return error("Add at least one fully processed image or video before publishing this project.", 409);
+      if (!canPublishCreatorPortfolioProject({ readyMediaCount: readyCount })) return error("Add at least one fully processed image or video before publishing this project.", 409);
       data.isPublished = true;
       data.publishedAt = project.isPublished ? undefined : new Date();
     } else {
