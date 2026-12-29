@@ -8,18 +8,34 @@ export async function getCreatorMediaStorageUsage(db: Prisma.TransactionClient, 
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
-      where: { creatorId, status: { in: ["UPLOADED", "QUARANTINED", "SCANNING", "PROCESSING", "READY", "PROCESSING_FAILED"] } },
+      where: {
+        creatorId,
+        status: { in: ["UPLOADED", "QUARANTINED", "SCANNING", "PROCESSING", "READY", "PROCESSING_FAILED"] }
+      },
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
-      where: { creatorId, OR: [\n        { status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } },\n        { status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING" },\n        { status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING" }\n      ] },
+      where: {
+        creatorId,
+        OR: [
+          { status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } },
+          { status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING" }
+        ]
+      },
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaDerivative.aggregate({
-      where: { asset: { is: { creatorId, OR: [
-        { status: { not: "DELETED" } },
-        { status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } }
-      ] } } },
+      where: {
+        asset: {
+          is: {
+            creatorId,
+            OR: [
+              { status: { not: "DELETED" } },
+              { status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } }
+            ]
+          }
+        }
+      },
       _sum: { sizeBytes: true }
     })
   ]);
