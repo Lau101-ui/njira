@@ -31,7 +31,7 @@ export default async function AccountPage() {
         } },
         portfolioProjects: { orderBy: { createdAt: "desc" }, select: {
           id: true, title: true, description: true, slug: true, isPublished: true,
-          media: { where: { status: "READY", visibility: "PRIVATE", type: { in: ["IMAGE", "VIDEO"] } }, select: { id: true, type: true } }
+          media: { where: { status: "READY", type: { in: ["IMAGE", "VIDEO"] } }, select: { id: true, type: true } }
         } },
         proposals: { orderBy: { createdAt: "desc" }, select: {
           id: true, coverMessage: true, amount: true, currency: true, estimatedDays: true, status: true, createdAt: true,
