@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   CREATOR_MEDIA_LIMITS,
+  CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES,
+  validateCreatorMediaAccountStorage,
   CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS,
   validateCreatorMediaUpload,
   validateCreatorProjectMediaCounts,
@@ -83,4 +85,13 @@ test("public derivatives require ready, public media in a published project owne
   assert.equal(canServeCreatorMediaDerivative({ ...base, variant: "original" }), false);
   assert.equal(canServeCreatorMediaDerivative({ ...base, type: "VIDEO", variant: "playback" }), true);
   assert.equal(canServeCreatorMediaDerivative({ ...base, type: "PDF", variant: "preview" }), true);
+});
+
+
+test("enforces aggregate creator storage reservations", () => {
+  const cap = BigInt(CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES);
+  assert.equal(validateCreatorMediaAccountStorage({ reservedBytes: cap - 100n, requestedBytes: 100n }).ok, true);
+  assert.equal(validateCreatorMediaAccountStorage({ reservedBytes: cap - 99n, requestedBytes: 100n }).code, "ACCOUNT_STORAGE_LIMIT_REACHED");
+  assert.equal(validateCreatorMediaAccountStorage({ reservedBytes: -1n, requestedBytes: 1n }).code, "INVALID_STORAGE_QUOTA");
+  assert.equal(validateCreatorMediaAccountStorage({ reservedBytes: 0n, requestedBytes: 0n }).code, "INVALID_STORAGE_QUOTA");
 });
