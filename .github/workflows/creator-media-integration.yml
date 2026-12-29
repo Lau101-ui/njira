@@ -1,6 +1,12 @@
 name: Creator media integration tests
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/creator-tools-commerce
+  pull_request:
+    branches:
+      - foundation/marketplace-paychangu
 permissions:
   contents: read
 jobs:
