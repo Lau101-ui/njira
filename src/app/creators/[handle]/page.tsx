@@ -12,7 +12,7 @@ export default async function CreatorPublicPage({ params }: { params: Promise<{ 
     select: { handle: true, displayName: true, headline: true, bio: true, city: true, countryCode: true, website: true, isVerified: true, acceptingWork: true,
       portfolioProjects: { where: { isPublished: true }, orderBy: [{ sortOrder: "asc" }, { publishedAt: "desc" }], select: {
         id: true, title: true, description: true, slug: true,
-        media: { where: { status: "READY", visibility: "PUBLIC", type: { in: ["IMAGE", "VIDEO"] } }, orderBy: { createdAt: "asc" }, select: {
+        media: { where: { status: "READY", visibility: "PUBLIC", type: { in: ["IMAGE", "VIDEO"] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: {
           id: true, type: true, displayName: true,
           derivatives: { where: { variant: { in: ["card", "playback", "poster"] } }, select: { variant: true } }
         } }
