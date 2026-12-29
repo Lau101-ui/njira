@@ -14,7 +14,7 @@
     "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs src/server/delivery-access.test.mjs",
     "test:creator-media": "node --test src/server/creator-media-policy.test.mjs",
     "worker:creator-media": "node services/creator-media-worker/worker.mjs",
-    "test:creator-media-worker": "node --test services/creator-media-worker/worker-lease.test.mjs services/creator-media-worker/worker-finalization.test.mjs"
+    "test:creator-media-worker": "node --test services/creator-media-worker/worker-lease.test.mjs services/creator-media-worker/worker-finalization.test.mjs services/creator-media-worker/worker-lifecycle.test.mjs"
   },
   "dependencies": {
     "next": "^15.5.31",
