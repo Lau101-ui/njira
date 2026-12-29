@@ -509,7 +509,10 @@ async function tick() {
   await prisma.creatorMediaAsset.updateMany({
     where: {
       status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] },
-      workerLeaseExpiresAt: { lt: now }
+      OR: [
+        { workerLeaseExpiresAt: { lt: now } },
+        { workerLeaseExpiresAt: null, updatedAt: { lt: new Date(Date.now() - 45 * 60 * 1000) } }
+      ]
     },
     data: {
       status: "PROCESSING_FAILED",
