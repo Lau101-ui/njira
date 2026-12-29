@@ -12,6 +12,7 @@ import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
 import { buildLeaseFenceWhere } from "./worker-lease.mjs";
 import { cleanupUploadedObjects, expectedDerivativeVariants, persistReadyDerivatives } from "./worker-finalization.mjs";
+import { claimUploadedAsset } from "./worker-lifecycle.mjs";
 
 const prisma = new PrismaClient();
 const required = (name) => {
@@ -536,15 +537,12 @@ async function tick() {
   for (const candidate of candidates) {
     const leaseToken = randomUUID();
     const leaseExpiresAt = new Date(Date.now() + 45 * 60 * 1000);
-    const claimed = await prisma.creatorMediaAsset.updateMany({
-      where: { id: candidate.id, status: "UPLOADED" },
-      data: {
-        status: "QUARANTINED",
-        workerLeaseToken: leaseToken,
-        workerLeaseExpiresAt: leaseExpiresAt
-      }
+    const claimed = await claimUploadedAsset(prisma, {
+      assetId: candidate.id,
+      leaseToken,
+      leaseExpiresAt
     });
-    if (!claimed.count) continue;
+    if (!claimed) continue;
     const scanning = await prisma.creatorMediaAsset.updateMany({
       where: buildLeaseFenceWhere({ id: candidate.id, status: "QUARANTINED", token: leaseToken }),
       data: { status: "SCANNING" }
