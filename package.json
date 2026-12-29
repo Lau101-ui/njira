@@ -14,7 +14,7 @@
     "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs src/server/delivery-access.test.mjs",
     "test:creator-media": "node --test src/server/creator-media-policy.test.mjs",
     "worker:creator-media": "node services/creator-media-worker/worker.mjs",
-    "test:creator-media-worker": "node --test services/creator-media-worker/worker-lease.test.mjs services/creator-media-worker/worker-finalization.test.mjs services/creator-media-worker/worker-lifecycle.test.mjs services/creator-media-worker/clamav-stream.test.mjs",
+    "test:creator-media-worker": "node --test services/creator-media-worker/worker-lease.test.mjs services/creator-media-worker/worker-finalization.test.mjs services/creator-media-worker/worker-lifecycle.test.mjs services/creator-media-worker/worker-cleanup.test.mjs services/creator-media-worker/clamav-stream.test.mjs",
     "test:creator-media-integration": "node --test tests/creator-media-integration.test.mjs"
   },
   "dependencies": {
