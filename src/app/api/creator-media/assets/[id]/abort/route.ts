@@ -37,22 +37,30 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (storedHash.length !== suppliedHash.length || !timingSafeEqual(storedHash, suppliedHash)) return fail("Invalid upload intent token.", 401);
   if (asset.status !== "INITIATED") return fail("Only an active upload can be aborted.", 409);
 
+  const invalidated = await prisma.creatorMediaAsset.updateMany({
+    where: {
+      id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED",
+      uploadIntentTokenHash: asset.uploadIntentTokenHash
+    },
+    data: {
+      status: "DELETED",
+      storageUploadId: null,
+      uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
+    }
+  });
+  if (invalidated.count !== 1) return fail("The upload changed while it was being aborted.", 409);
+
   try {
     if (asset.storageUploadId) {
       await abortCreatorMediaMultipartUpload({ objectKey: asset.originalObjectKey, uploadId: asset.storageUploadId });
     }
     await deleteCreatorMediaQuarantineObject(asset.originalObjectKey);
-    const updated = await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
-      data: {
-        status: "DELETED",
-        storageUploadId: null,
-        uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
-      }
-    });
-    if (updated.count !== 1) return fail("The upload changed while it was being aborted.", 409);
     return NextResponse.json({ data: { assetId: asset.id, status: "DELETED" } });
   } catch {
-    return fail("The multipart session could not be aborted. It will expire through storage lifecycle cleanup.", 503);
+    console.error("NJIRA creator media abort cleanup failed for asset:", asset.id);
+    return NextResponse.json({
+      data: { assetId: asset.id, status: "DELETED", cleanupPending: true },
+      error: "The upload was cancelled, but storage cleanup is pending."
+    }, { status: 202 });
   }
 }
