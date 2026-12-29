@@ -10,7 +10,7 @@ export async function getCreatorMediaStorageUsage(db: Prisma.TransactionClient, 
     }),
     db.creatorMediaAsset.aggregate({
       where: { creatorId, status: { notIn: ["INITIATED", "DELETED"] } },
-      _sum: { actualSizeBytes: true }
+      _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
       where: { creatorId, status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } },
@@ -25,7 +25,7 @@ export async function getCreatorMediaStorageUsage(db: Prisma.TransactionClient, 
     })
   ]);
   const originals = (activeIntents._sum.expectedSizeBytes ?? 0n)
-    + (storedOriginals._sum.actualSizeBytes ?? 0n)
+    + (storedOriginals._sum.expectedSizeBytes ?? 0n)
     + (cleanupPending._sum.expectedSizeBytes ?? 0n);
   const derivativeBytes = derivatives._sum.sizeBytes ?? 0n;
   return { originalsBytes: originals, derivativeBytes, usedBytes: originals + derivativeBytes };
