@@ -49,7 +49,7 @@ test("splits a 500 MiB video into equal resumable parts with a valid final part"
   assert.equal(count, 32);
   assert.equal(getCreatorMediaMultipartPartSize(size, 1), CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES);
   assert.equal(getCreatorMediaMultipartPartSize(size, 31), CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES);
-  assert.equal(getCreatorMediaMultipartPartSize(size, 32), 8 * 1024 * 1024);
+  assert.equal(getCreatorMediaMultipartPartSize(size, 32), 4 * 1024 * 1024);
   assert.equal(getCreatorMediaMultipartPartSize(size, 33), 0);
 });
 
