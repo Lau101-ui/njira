@@ -8,11 +8,11 @@ export async function getCreatorMediaStorageUsage(db: Prisma.TransactionClient, 
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
-      where: { creatorId, status: { notIn: ["INITIATED", "DELETED"] } },
+      where: { creatorId, status: { in: ["UPLOADED", "QUARANTINED", "SCANNING", "PROCESSING", "READY", "PROCESSING_FAILED"] } },
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
-      where: { creatorId, status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } },
+      where: { creatorId, OR: [\n        { status: "DELETED", processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } },\n        { status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING" },\n        { status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING" }\n      ] },
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaDerivative.aggregate({
