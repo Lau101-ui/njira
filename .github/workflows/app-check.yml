@@ -30,8 +30,11 @@ jobs:
       - run: npm run test:creator-media
       - name: Test creator media worker lease fencing
         run: npm run test:creator-media-worker
-      - name: Validate creator media worker syntax
-        run: node --check services/creator-media-worker/worker.mjs
+      - name: Validate creator media worker module syntax
+        run: |
+          node --check services/creator-media-worker/worker.mjs
+          node --check services/creator-media-worker/worker-lease.mjs
+          node --check services/creator-media-worker/worker-finalization.mjs
       - run: npm run db:validate
       - run: npm run typecheck
       - run: npm run lint
