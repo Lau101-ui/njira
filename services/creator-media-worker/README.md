@@ -36,7 +36,8 @@ Do not reuse the web uploader or milestone-delivery credentials.
 
 Scope the worker key to the dedicated creator-media bucket and required prefixes only:
 
-- Read originals under `quarantine/creator-media/*`.
+- Read and delete originals under `quarantine/creator-media/*`.
+- Abort multipart sessions for quarantine objects when a creator cancels or deletes an upload.
 - The separate web signing key needs `GetObject` permission under `derivatives/creator-media/*` so the public preview endpoint can issue short-lived signed reads.
 - Delete originals under `quarantine/creator-media/*` only for expired/cancelled cleanup.
 - Abort incomplete multipart uploads under `quarantine/creator-media/*`.
