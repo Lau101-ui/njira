@@ -103,7 +103,7 @@ export function CreatorMediaUploader({ assets, projects }: { assets: Asset[]; pr
       router.refresh();
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") {
-        const token = uploadTokenRef.current;
+        const token = uploadTokenRef.current as { assetId: string; token: string } | null;
         if (type === "VIDEO") {
           setNotice("Video upload paused. Keep its asset ID and reselect the same file to resume later.");
         } else if (token) {
