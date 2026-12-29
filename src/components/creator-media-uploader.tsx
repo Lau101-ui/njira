@@ -98,13 +98,14 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
     } catch (caught) {
       if (caught instanceof DOMException && caught.name === "AbortError") {
         const token = uploadTokenRef.current;
-        if (token) {
+        if (type === "VIDEO") {
+          setNotice("Video upload paused. Keep its asset ID and reselect the same file to resume later.");
+        } else if (token) {
           try {
             await abortCreatorMediaUpload(token.assetId, token.token);
-            clearPendingVideo(token.assetId);
-            setNotice("Upload cancelled and the pending file was removed.");
+            setNotice("Upload cancelled. Its private upload intent has been closed.");
           } catch {
-            setError("Upload stopped in this browser, but server-side cancellation could not be confirmed. The upload will expire automatically.");
+            setError("Upload stopped in this browser, but server-side cancellation could not be confirmed. The private intent will expire automatically.");
           }
         } else {
           setNotice("Upload stopped.");
@@ -189,7 +190,7 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
         <div className="creator-media-actions">
           <button type="button" disabled={!file || busy} onClick={startUpload}>Upload file</button>
           {pendingVideoId && <button type="button" className="creator-media-secondary" disabled={!file || busy} onClick={resumeUpload}>Resume interrupted video</button>}
-          {busy && <button type="button" className="creator-media-secondary" onClick={cancelUpload}>Cancel</button>}
+          {busy && <button type="button" className="creator-media-secondary" onClick={cancelUpload}>Pause upload</button>}
         </div>
         {pendingVideoId && <p className="creator-media-hint">Interrupted video saved: <code>{pendingVideoId}</code>. Reselect the same file to resume.</p>}
         {progress && <div className="creator-media-progress" aria-live="polite">
