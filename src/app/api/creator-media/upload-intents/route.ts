@@ -89,8 +89,11 @@ export async function POST(request: Request) {
       const quotaAssets = await tx.creatorMediaAsset.aggregate({
         where: {
           creatorId: user.creatorProfile!.id,
-          status: { not: "DELETED" },
-          OR: [{ status: { not: "INITIATED" } }, { uploadExpiresAt: { gt: new Date() } }]
+          OR: [
+            { status: { not: "DELETED" } },
+            { processingErrorCode: "ABORT_CLEANUP_PENDING" }
+          ],
+          AND: [{ OR: [{ status: { not: "INITIATED" } }, { uploadExpiresAt: { gt: new Date() } }] }]
         },
         _sum: { expectedSizeBytes: true }
       });
