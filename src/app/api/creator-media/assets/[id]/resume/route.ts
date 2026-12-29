@@ -73,6 +73,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
           assetId: asset.id, expectedSizeBytes, expectedDisplayName: asset.displayName,
           uploadToken, uploadMode: "SINGLE_PUT", uploadUrl: signed.url, method: "PUT",
           headers: { "Content-Type": asset.declaredContentType, "If-None-Match": "*" },
+          completeEndpoint: `/api/creator-media/assets/${asset.id}/complete`,
           expiresAt: uploadExpiresAt.toISOString(), urlExpiresInSeconds: signed.expiresIn
         }
       });
