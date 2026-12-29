@@ -3,7 +3,7 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
 import { abortCreatorMediaMultipartUpload, createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
-import { validateCreatorMediaUpload, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS, CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
+import { validateCreatorMediaUpload, validateCreatorMediaAccountStorage, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS, CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -85,6 +85,18 @@ export async function POST(request: Request) {
         if (!samePayload) throw new Error("IDEMPOTENCY_CONFLICT");
         throw new Error("IDEMPOTENCY_REPLAY");
       }
+
+      const quotaAssets = await tx.creatorMediaAsset.aggregate({
+        where: {
+          creatorId: user.creatorProfile!.id,
+          status: { not: "DELETED" },
+          OR: [{ status: { not: "INITIATED" } }, { uploadExpiresAt: { gt: new Date() } }]
+        },
+        _sum: { expectedSizeBytes: true }
+      });
+      const reservedBytes = quotaAssets._sum.expectedSizeBytes ?? 0n;
+      const storageQuota = validateCreatorMediaAccountStorage({ reservedBytes, requestedBytes: BigInt(expectedSizeBytes) });
+      if (!storageQuota.ok) throw new Error("ACCOUNT_STORAGE_LIMIT_REACHED");
 
       if (projectId) {
         const counts = await tx.creatorMediaAsset.groupBy({
@@ -180,6 +192,7 @@ export async function POST(request: Request) {
     }
     if (error instanceof Error && error.message === "IDEMPOTENCY_CONFLICT") return jsonError("This idempotency key was already used with different upload details.", 409);
     if (error instanceof Error && error.message === "IDEMPOTENCY_REPLAY") return jsonError("This upload intent already exists. Use a new idempotency key to start another upload.", 409);
+    if (error instanceof Error && error.message === "ACCOUNT_STORAGE_LIMIT_REACHED") return jsonError("This upload would exceed the creator storage allowance.", 409);
     if (error instanceof Error && error.message === "PROJECT_MEDIA_LIMIT_REACHED") return jsonError("This portfolio project has reached its media limit.", 409);
     if (error instanceof Error && error.message === "CREATOR_MEDIA_RATE_LIMITED") return jsonError("Too many upload intents were created. Try again later.", 429);
     console.error("NJIRA creator media upload intent creation failed.");
