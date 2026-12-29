@@ -196,7 +196,7 @@ async function processAsset(asset) {
     await scanFile(downloaded.path, downloaded.bytes);
 
     const current = await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: "SCANNING" },
+      where: { id: asset.id, status: "SCANNING", workerLeaseToken: asset.workerLeaseToken },
       data: { scannedAt: new Date(), sha256: downloaded.sha256, actualSizeBytes: BigInt(downloaded.bytes), detectedContentType: detected.mime, status: "PROCESSING" }
     });
     if (current.count !== 1) throw new Error("ASSET_STATE_CHANGED");
@@ -221,8 +221,8 @@ async function processAsset(asset) {
         });
       }
       const ready = await tx.creatorMediaAsset.updateMany({
-        where: { id: asset.id, status: "PROCESSING" },
-        data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null }
+        where: { id: asset.id, status: "PROCESSING", workerLeaseToken: asset.workerLeaseToken },
+        data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null, workerLeaseToken: null, workerLeaseExpiresAt: null }
       });
       if (ready.count !== 1) throw new Error("ASSET_STATE_CHANGED");
     });
@@ -233,8 +233,8 @@ async function processAsset(asset) {
     const rejectedCodes = new Set(["MALWARE_DETECTED", "CREATOR_MEDIA_SIGNATURE_MISMATCH", "CREATOR_MEDIA_SIZE_MISMATCH", "FILE_TOO_LARGE", "IMAGE_DIMENSIONS_INVALID", "VIDEO_PROFILE_UNSUPPORTED", "VIDEO_OUTPUT_TOO_LARGE", "PDF_PARSE_FAILED"]);
     const rejected = rejectedCodes.has(code);
     await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] } },
-      data: { status: rejected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: rejected ? code : undefined, processingErrorCode: rejected ? null : code }
+      where: { id: asset.id, status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] }, workerLeaseToken: asset.workerLeaseToken },
+      data: { status: rejected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: rejected ? code : undefined, processingErrorCode: rejected ? null : code, workerLeaseToken: null, workerLeaseExpiresAt: null }
     });
     console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
   } finally {
@@ -475,26 +475,47 @@ async function tick() {
       console.error(JSON.stringify({ event: "creator_media_reconciliation_failed", message: error instanceof Error ? error.message : "unknown" }));
     }
   }
-  // Processing has a hard upper bound below 45 minutes. Mark abandoned claims for
-  // operator review rather than silently leaving assets stuck in SCANNING/PROCESSING.
-  const staleBefore = new Date(Date.now() - 45 * 60 * 1000);
+  // Only the worker holding the matching lease may advance or finish an asset.
+  // Expired leases are failed for operator review; they are never stolen mid-process.
+  const now = new Date();
   await prisma.creatorMediaAsset.updateMany({
-    where: { status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] }, updatedAt: { lt: staleBefore } },
-    data: { status: "PROCESSING_FAILED", processingErrorCode: "WORKER_LEASE_EXPIRED" }
+    where: {
+      status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] },
+      workerLeaseExpiresAt: { lt: now }
+    },
+    data: {
+      status: "PROCESSING_FAILED",
+      processingErrorCode: "WORKER_LEASE_EXPIRED",
+      workerLeaseToken: null,
+      workerLeaseExpiresAt: null
+    }
   });
   const candidates = await prisma.creatorMediaAsset.findMany({
-    where: { status: "UPLOADED" }, orderBy: { uploadedAt: "asc" }, take: 3
+    where: { status: "UPLOADED" }, orderBy: { uploadedAt: "asc" }, take: 3,
+    select: { id: true, workerLeaseToken: true }
   });
   for (const candidate of candidates) {
+    const leaseToken = randomUUID();
+    const leaseExpiresAt = new Date(Date.now() + 45 * 60 * 1000);
     const claimed = await prisma.creatorMediaAsset.updateMany({
       where: { id: candidate.id, status: "UPLOADED" },
-      data: { status: "QUARANTINED" }
+      data: {
+        status: "QUARANTINED",
+        workerLeaseToken: leaseToken,
+        workerLeaseExpiresAt: leaseExpiresAt
+      }
     });
     if (!claimed.count) continue;
     const scanning = await prisma.creatorMediaAsset.updateMany({
-      where: { id: candidate.id, status: "QUARANTINED" }, data: { status: "SCANNING" }
+      where: { id: candidate.id, status: "QUARANTINED", workerLeaseToken: leaseToken },
+      data: { status: "SCANNING" }
     });
-    if (scanning.count) await processAsset({ ...candidate, status: "SCANNING" });
+    if (scanning.count) {
+      const asset = await prisma.creatorMediaAsset.findFirst({
+        where: { id: candidate.id, status: "SCANNING", workerLeaseToken: leaseToken }
+      });
+      if (asset) await processAsset(asset);
+    }
   }
 }
 
