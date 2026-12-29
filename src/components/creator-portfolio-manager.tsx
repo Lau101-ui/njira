@@ -12,7 +12,7 @@ type Project = {
   media: { id: string; type: "IMAGE" | "VIDEO" | "PDF"; displayName: string; sortOrder: number }[];
 };
 
-export function CreatorPortfolioManager({ initialProjects, handle, availableMedia, storageUsageBytes, storageLimitBytes }: { initialProjects: Project[]; handle: string; availableMedia: { id: string; type: "IMAGE" | "VIDEO"; displayName: string }[]; storageUsageBytes: number; storageLimitBytes: number }) {
+export function CreatorPortfolioManager({ initialProjects, handle, availableMedia, storageUsageBytes, storageLimitBytes }: { initialProjects: Project[]; handle: string; availableMedia: { id: string; type: "IMAGE" | "VIDEO" | "PDF"; displayName: string }[]; storageUsageBytes: number; storageLimitBytes: number }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initialProjects);
   const [title, setTitle] = useState("");
@@ -161,7 +161,7 @@ export function CreatorPortfolioManager({ initialProjects, handle, availableMedi
       </select></label>
       <div className="creator-project-media-list">
         {availableMedia.map((asset) => <div className="creator-project-media-row" key={asset.id}>
-          <span><b>{asset.type === "IMAGE" ? "IMG" : "VID"}</b><span>{asset.displayName}</span><small>{asset.type}</small></span>
+          <span><b>{asset.type === "IMAGE" ? "IMG" : asset.type === "VIDEO" ? "VID" : "PDF"}</b><span>{asset.displayName}</span><small>{asset.type}</small></span>
           <button type="button" disabled={!attachTarget || busy !== ""} onClick={() => {
             const project = projects.find((item) => item.id === attachTarget);
             if (project) void attachMedia(project, asset.id);
