@@ -92,7 +92,7 @@ The worker also checks a bounded sample of 25 oldest-updated READY assets per re
 Forward worker stdout/stderr to a central log system and alert on:
 - Any creator_media_ready_original_missing or creator_media_ready_derivative_missing event (high priority).
 - Any creator_media_storage_cleanup_failed event persisting across two reconciliation cycles.
-- Any creator_media_reconciliation_failed event, or repeated inventoryTruncated=true results.
+- Any creator_media_reconciliation_failed event or unexpectedly long reconciliation duration.
 - A sustained rise in PROCESSING_FAILED, REJECTED, or WORKER_LEASE_EXPIRED assets.
 - Reconciliation duration or scan latency rising beyond the worker's normal baseline.
 
