@@ -4,7 +4,8 @@ This is a separate, private processing service. It is not part of the Next.js re
 
 ## Responsibilities
 
-- Poll `UPLOADED` creator media assets and claim them with conditional database updates.
+- Poll `UPLOADED` creator media assets and claim them with conditional database updates plus a unique, expiring worker lease.
+- Renew active leases every five minutes; only the matching lease holder can advance an asset or commit `READY`.
 - Download originals from the private quarantine prefix with a hard byte limit.
 - Verify file signatures, calculate SHA-256, and stream the complete original to ClamAV.
 - Produce bounded image, video, and PDF preview derivatives.
@@ -63,7 +64,7 @@ Start with a dedicated worker container limited to approximately 2 GiB RAM and 2
 Monitor:
 
 - `PROCESSING_FAILED` and `REJECTED` counts and reason codes.
-- Worker restarts, stale claims, ClamAV availability, and scan duration.
+- Worker restarts, lease-renewal failures, expired claims, ClamAV availability, and scan duration.
 - Temporary disk usage and cleanup failures.
 - R2 derivative storage growth and abandoned-upload cleanup.
 
@@ -79,7 +80,7 @@ Before enabling `NJIRA_CREATOR_MEDIA_UPLOADS_ENABLED`:
 6. Verify derivatives remain private and that no route publishes originals.
 7. Confirm monitoring and cleanup behavior before enabling creator uploads.
 
-The committed worker code is not evidence of a deployed or production-tested pipeline.
+The committed worker code is not evidence of a deployed or production-tested pipeline. The Prisma migration adding `workerLeaseToken` and `workerLeaseExpiresAt` must be generated, reviewed and applied before deploying this worker version. During rollout, stop old worker instances before applying the migration and starting lease-aware workers.
 
 
 ## Storage reconciliation and alerting
@@ -96,3 +97,10 @@ Forward worker stdout/stderr to a central log system and alert on:
 - Reconciliation duration or scan latency rising beyond the worker's normal baseline.
 
 Reconciliation is deliberately conservative: it does not repair database references, restore missing objects, or automatically republish media. Investigate the asset and object history before manual repair. Do not log presigned URLs, upload tokens, credentials, raw filenames, or full object keys.
+
+
+## Processing lease and crash recovery
+
+Each worker atomically changes an UPLOADED asset to QUARANTINED while assigning a random lease token and a 45-minute expiry. It advances the asset to SCANNING and PROCESSING only while holding that token. The worker renews the lease every five minutes. The final transaction can mark an asset READY only when the same token is still present and the lease has not expired. A worker that loses its lease cannot publish its derivatives; it attempts to remove only the derivative objects it uploaded.
+
+Expired leases are changed to PROCESSING_FAILED with `WORKER_LEASE_EXPIRED` for operator review. They are not automatically re-claimed, because a failed worker may have left partial state that needs inspection. Existing pre-lease stale claims with a null lease are also failed after 45 minutes. An operator recovery procedure must inspect object state and logs before resetting an asset to UPLOADED. Do not manually reset records while an old worker instance may still be running.
