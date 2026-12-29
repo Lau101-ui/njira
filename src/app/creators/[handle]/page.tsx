@@ -10,7 +10,7 @@ export default async function CreatorPublicPage({ params }: { params: Promise<{ 
   const creator = process.env.DATABASE_URL ? await prisma.creatorProfile.findFirst({
     where: { handle: { equals: handle, mode: "insensitive" }, user: { status: "ACTIVE" } },
     select: { handle: true, displayName: true, headline: true, bio: true, city: true, countryCode: true, website: true, isVerified: true, acceptingWork: true,
-      portfolioProjects: { where: { isPublished: true }, orderBy: [{ sortOrder: "asc" }, { publishedAt: "desc" }], select: {
+      portfolioProjects: { where: { isPublished: true, media: { some: { status: "READY", visibility: "PUBLIC", type: { in: ["IMAGE", "VIDEO"] } } } }, orderBy: [{ sortOrder: "asc" }, { publishedAt: "desc" }], select: {
         id: true, title: true, description: true, slug: true,
         media: { where: { status: "READY", visibility: "PUBLIC", type: { in: ["IMAGE", "VIDEO"] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: {
           id: true, type: true, displayName: true,
