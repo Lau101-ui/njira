@@ -34,7 +34,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     where: { id, creatorId: user.creatorProfile.id },
     select: {
       id: true, type: true, status: true, originalObjectKey: true,
-      expectedSizeBytes: true, uploadExpiresAt: true, storageUploadId: true
+      expectedSizeBytes: true, uploadExpiresAt: true, storageUploadId: true, uploadIntentTokenHash: true
     }
   });
   if (!asset) return fail("Upload intent not found.", 404);
@@ -53,7 +53,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const updated = await prisma.creatorMediaAsset.updateMany({
       where: {
         id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED",
-        storageUploadId: asset.storageUploadId, uploadExpiresAt: { gt: new Date() }
+        storageUploadId: asset.storageUploadId, uploadExpiresAt: { gt: new Date() },\n        uploadIntentTokenHash: asset.uploadIntentTokenHash
       },
       data: { uploadIntentTokenHash: createHash("sha256").update(uploadToken).digest("hex") }
     });
