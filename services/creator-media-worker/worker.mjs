@@ -13,6 +13,7 @@ import sharp from "sharp";
 import { buildLeaseFenceWhere } from "./worker-lease.mjs";
 import { cleanupUploadedObjects, expectedDerivativeVariants, persistReadyDerivatives } from "./worker-finalization.mjs";
 import { claimUploadedAsset } from "./worker-lifecycle.mjs";
+import { cleanupDeletedCreatorMediaAsset } from "./worker-cleanup.mjs";
 import { writeClamAvChunk } from "./clamav-stream.mjs";
 
 const prisma = new PrismaClient();
@@ -339,25 +340,21 @@ async function cleanupAbandonedUploads() {
 
   for (const asset of pending) {
     try {
-      if (asset.storageUploadId) {
-        try {
-          await s3.send(new AbortMultipartUploadCommand({
-            Bucket: bucket, Key: asset.originalObjectKey, UploadId: asset.storageUploadId
-          }));
-        } catch (error) {
-          if (!(error instanceof Error && error.name === "NoSuchUpload")) throw error;
-        }
-      }
-      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: asset.originalObjectKey }));
-      for (const derivative of asset.derivatives) {
-        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: derivative.objectKey }));
-      }
-      await prisma.$transaction(async (tx) => {
-        await tx.creatorMediaDerivative.deleteMany({ where: { assetId: asset.id } });
-        await tx.creatorMediaAsset.updateMany({
-          where: { id: asset.id, status: "DELETED", processingErrorCode: asset.processingErrorCode },
-          data: { storageUploadId: null, processingErrorCode: null }
-        });
+      await cleanupDeletedCreatorMediaAsset({
+        db: prisma,
+        asset,
+        abortMultipart: async ({ objectKey, uploadId }) => {
+          try {
+            await s3.send(new AbortMultipartUploadCommand({
+              Bucket: bucket, Key: objectKey, UploadId: uploadId
+            }));
+          } catch (error) {
+            if (!(error instanceof Error && error.name === "NoSuchUpload")) throw error;
+          }
+        },
+        deleteObject: (objectKey) => s3.send(new DeleteObjectCommand({
+          Bucket: bucket, Key: objectKey
+        }))
       });
       console.log(JSON.stringify({ event: "creator_media_storage_deleted", assetId: asset.id, derivativeCount: asset.derivatives.length }));
     } catch (error) {
