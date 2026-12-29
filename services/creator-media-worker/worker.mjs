@@ -322,6 +322,21 @@ const ORPHAN_GRACE_MS = Number(process.env.CREATOR_MEDIA_ORPHAN_GRACE_MS || 48 *
 const ORPHAN_DELETE_ENABLED = process.env.CREATOR_MEDIA_ORPHAN_DELETE_ENABLED === "true";
 let lastReconciliationAt = 0;
 
+
+async function objectExists(objectKey) {
+  try {
+    await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+    return true;
+  } catch (error) {
+    const name = error instanceof Error ? error.name : "";
+    const status = error && typeof error === "object" && "$metadata" in error
+      ? error.$metadata?.httpStatusCode
+      : undefined;
+    if (name === "NotFound" || name === "NoSuchKey" || status === 404) return false;
+    throw error;
+  }
+}
+
 async function reconcileStorage() {
   const startedAt = Date.now();
   const cutoff = new Date(Date.now() - ORPHAN_GRACE_MS);
@@ -331,10 +346,9 @@ async function reconcileStorage() {
   let missingOriginals = 0;
   let missingDerivatives = 0;
   let continuationToken;
-  let inventoryTruncated = false;
 
   // Inventory is paginated and bounded by the two dedicated media prefixes.
-  for (let page = 0; page < 20; page += 1) {
+  while (true) {
     const listed = await s3.send(new ListObjectsV2Command({
       Bucket: bucket,
       Prefix: "quarantine/creator-media/",
@@ -361,7 +375,6 @@ async function reconcileStorage() {
       }
     }
     if (!listed.IsTruncated || !listed.NextContinuationToken) break;
-    if (page === 19) inventoryTruncated = true;
     continuationToken = listed.NextContinuationToken;
   }
 
@@ -410,17 +423,13 @@ async function reconcileStorage() {
     }
   });
   for (const asset of readyAssets) {
-    const original = await s3.send(new HeadObjectCommand({
-      Bucket: bucket, Key: asset.originalObjectKey
-    })).catch(() => null);
-    if (!original) {
+    const originalExists = await objectExists(asset.originalObjectKey);
+    if (!originalExists) {
       missingOriginals += 1;
       console.error(JSON.stringify({ event: "creator_media_ready_original_missing", assetId: asset.id }));
     }
     for (const derivative of asset.derivatives) {
-      const exists = await s3.send(new HeadObjectCommand({
-        Bucket: bucket, Key: derivative.objectKey
-      })).then(() => true).catch(() => false);
+      const exists = await objectExists(derivative.objectKey);
       if (!exists) {
         missingDerivatives += 1;
         console.error(JSON.stringify({
@@ -440,7 +449,6 @@ async function reconcileStorage() {
     missingOriginals,
     missingDerivatives,
     orphanDeletionEnabled: ORPHAN_DELETE_ENABLED,
-    inventoryTruncated,
     durationMs: Date.now() - startedAt
   }));
 }
