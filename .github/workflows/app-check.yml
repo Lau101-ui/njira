@@ -35,6 +35,7 @@ jobs:
           node --check services/creator-media-worker/worker.mjs
           node --check services/creator-media-worker/worker-lease.mjs
           node --check services/creator-media-worker/worker-finalization.mjs
+          node --check services/creator-media-worker/worker-lifecycle.mjs
       - run: npm run db:validate
       - run: npm run typecheck
       - run: npm run lint
