@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { prisma } from "@/server/db";
+import { getCreatorMediaStorageUsage } from "@/server/creator-media-quota";
 import { abortCreatorMediaMultipartUpload, createCreatorMediaUploadUrl, createCreatorMediaMultipartUpload, CREATOR_MEDIA_MULTIPART_PART_SIZE, creatorMediaStorageEnabled } from "@/server/creator-media-storage";
 import { CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES, validateCreatorMediaUpload, validateCreatorMediaAccountStorage, validateCreatorProjectMediaCounts, CREATOR_MEDIA_UPLOAD_TTL_MS, CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS } from "@/server/creator-media-policy.mjs";
 
@@ -86,19 +87,11 @@ export async function POST(request: Request) {
         throw new Error("IDEMPOTENCY_REPLAY");
       }
 
-      const quotaAssets = await tx.creatorMediaAsset.aggregate({
-        where: {
-          creatorId: user.creatorProfile!.id,
-          OR: [
-            { status: { not: "DELETED" } },
-            { processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] } }
-          ],
-          AND: [{ OR: [{ status: { not: "INITIATED" } }, { uploadExpiresAt: { gt: new Date() } }] }]
-        },
-        _sum: { expectedSizeBytes: true }
+      const storageUsage = await getCreatorMediaStorageUsage(tx, user.creatorProfile!.id);
+      const storageQuota = validateCreatorMediaAccountStorage({
+        reservedBytes: storageUsage.usedBytes,
+        requestedBytes: BigInt(expectedSizeBytes)
       });
-      const reservedBytes = quotaAssets._sum.expectedSizeBytes ?? 0n;
-      const storageQuota = validateCreatorMediaAccountStorage({ reservedBytes, requestedBytes: BigInt(expectedSizeBytes) });
       if (!storageQuota.ok) throw new Error("ACCOUNT_STORAGE_LIMIT_REACHED");
 
       if (projectId) {
