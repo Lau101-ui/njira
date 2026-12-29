@@ -261,18 +261,24 @@ export async function uploadCreatorMediaFile(
     return uploadMultipart(file, intent, options.signal, options.onProgress);
   }
 
-  await putWithProgress(
-    intent.uploadUrl,
-    file,
-    intent.headers,
-    options.signal,
-    (loaded) => options.onProgress?.({
-      assetId: intent.assetId,
-      uploadedBytes: loaded,
-      totalBytes: file.size,
-      percent: Math.round((loaded / file.size) * 100)
-    })
-  );
+  try {
+    await putWithProgress(
+      intent.uploadUrl,
+      file,
+      intent.headers,
+      options.signal,
+      (loaded) => options.onProgress?.({
+        assetId: intent.assetId,
+        uploadedBytes: loaded,
+        totalBytes: file.size,
+        percent: Math.round((loaded / file.size) * 100)
+      })
+    );
+  } catch (error) {
+    // A lost PUT response can hide a successful conditional write. A 412 on
+    // retry means the key exists; let the server verify its asset metadata.
+    if (!(error instanceof Error && error.message.includes("Storage upload failed (412)"))) throw error;
+  }
   await apiRequest<{ data: CreatorMediaUploadResult }>(
     `/api/creator-media/assets/${intent.assetId}/complete`,
     { method: "POST", headers: { "x-upload-intent-token": intent.uploadToken } }
