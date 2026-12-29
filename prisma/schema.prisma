@@ -991,6 +991,7 @@ model CreatorMediaAsset {
   type                CreatorMediaType
   status              CreatorMediaStatus    @default(INITIATED)
   visibility          CreatorMediaVisibility @default(PRIVATE)
+  sortOrder           Int                   @default(0)
   originalObjectKey   String                @unique
   uploadIntentTokenHash String              @unique
   idempotencyKey      String?
