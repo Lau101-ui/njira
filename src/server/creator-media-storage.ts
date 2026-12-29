@@ -68,7 +68,8 @@ export async function createCreatorMediaMultipartUpload(input: {
   const { client, bucket } = getCreatorMediaStorage();
   const result = await client.send(new CreateMultipartUploadCommand({
     Bucket: bucket, Key: input.objectKey, ContentType: input.contentType,
-    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" }
+    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" },
+    IfNoneMatch: "*"
   }));
   if (!result.UploadId) throw new Error("CREATOR_MEDIA_MULTIPART_START_FAILED");
   return result.UploadId;
@@ -92,7 +93,7 @@ export async function createCreatorMediaPartUploadUrl(input: {
  * not trusted from the browser. R2 requires equal-sized non-final parts.
  */
 export async function completeCreatorMediaMultipartUpload(input: {
-  objectKey: string; uploadId: string; expectedSizeBytes: number;
+  objectKey: string; uploadId: string; expectedSizeBytes: number; assetId: string;
 }): Promise<void> {
   const { client, bucket } = getCreatorMediaStorage();
   const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
@@ -109,7 +110,7 @@ export async function completeCreatorMediaMultipartUpload(input: {
       })).catch(() => null);
       // A previous completion request may have succeeded before its DB update failed.
       // The route still performs full metadata, size, and signature verification.
-      if (completed?.ContentLength === input.expectedSizeBytes) return;
+      if (completed?.ContentLength === input.expectedSizeBytes && completed.Metadata?.assetid === input.assetId) return;
     }
     throw error;
   }
@@ -137,7 +138,8 @@ export async function completeCreatorMediaMultipartUpload(input: {
   try {
     await client.send(new CompleteMultipartUploadCommand({
       Bucket: bucket, Key: input.objectKey, UploadId: input.uploadId,
-      MultipartUpload: { Parts: completedParts }
+      MultipartUpload: { Parts: completedParts },
+      IfNoneMatch: "*"
     }));
   } catch (error) {
     if (error instanceof Error && error.name === "NoSuchUpload") {
@@ -152,7 +154,7 @@ export async function completeCreatorMediaMultipartUpload(input: {
 
 /** List only fully uploaded parts whose sizes match the expected fixed-size layout. */
 export async function listCreatorMediaMultipartParts(input: {
-  objectKey: string; uploadId: string; expectedSizeBytes: number;
+  objectKey: string; uploadId: string; expectedSizeBytes: number; assetId: string;
 }): Promise<number[]> {
   const { client, bucket } = getCreatorMediaStorage();
   const expectedPartCount = Math.ceil(input.expectedSizeBytes / CREATOR_MEDIA_MULTIPART_PART_SIZE);
@@ -166,7 +168,7 @@ export async function listCreatorMediaMultipartParts(input: {
       const completed = await client.send(new HeadObjectCommand({
         Bucket: bucket, Key: input.objectKey
       })).catch(() => null);
-      if (completed?.ContentLength === input.expectedSizeBytes) {
+      if (completed?.ContentLength === input.expectedSizeBytes && completed.Metadata?.assetid === input.assetId) {
         return Array.from({ length: expectedPartCount }, (_, index) => index + 1);
       }
     }
