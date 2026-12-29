@@ -35,12 +35,13 @@ function getMediaType(file: File): CreatorMediaType | null {
   return null;
 }
 
-export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
+export function CreatorMediaUploader({ assets, projects }: { assets: Asset[]; projects: { id: string; title: string }[] }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const controllerRef = useRef<AbortController | null>(null);
   const uploadTokenRef = useRef<{ assetId: string; token: string } | null>(null);
   const [file, setFile] = useState<File | null>(null);
+  const [projectId, setProjectId] = useState("");
   const [pendingVideoId, setPendingVideoId] = useState("");
   const [progress, setProgress] = useState<CreatorMediaUploadProgress | null>(null);
   const [busy, setBusy] = useState(false);
@@ -85,6 +86,7 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
     try {
       const result = await uploadCreatorMediaFile(file, {
         type,
+        projectId: type === "PDF" ? null : projectId || null,
         signal: controller.signal,
         onIntentCreated: (assetId) => {
           if (type === "VIDEO") rememberPendingVideo(assetId);
@@ -175,6 +177,13 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
       <h2>Bring your work into NJIRA.</h2>
       <p className="workspace-copy">Upload portfolio images, videos and PDFs. Originals stay private while NJIRA verifies and prepares preview versions.</p>
       <div className="creator-media-upload-controls">
+        {projects.length > 0 && <label>
+          <span>Add this work to a portfolio project (images and videos)</span>
+          <select value={projectId} disabled={busy} onChange={(event) => setProjectId(event.target.value)}>
+            <option value="">Keep in private media library</option>
+            {projects.map((project) => <option key={project.id} value={project.id}>{project.title}</option>)}
+          </select>
+        </label>}
         <label>
           <span>Select a work sample</span>
           <input
@@ -190,6 +199,7 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
             }}
           />
         </label>
+        {file && projectId && getMediaType(file) === "PDF" && <p className="creator-media-hint">PDFs stay in your private media library and cannot be attached to visual portfolio projects.</p>}
         {file && <p className="creator-media-file-choice">{file.name} · {formatBytes(file.size)}</p>}
         <div className="creator-media-actions">
           <button type="button" disabled={!file || busy} onClick={startUpload}>Upload file</button>
