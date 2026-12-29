@@ -491,3 +491,19 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .creator-project-item-heading label{display:grid;gap:.25rem;margin-top:.25rem;font-size:.72rem;font-weight:650}
 .creator-project-item-heading input,.creator-project-item-heading textarea{width:100%;max-width:42rem;padding:.6rem;border:1px solid rgba(16,35,38,.18);background:#fff;color:#102326;font:inherit;font-size:.8rem}
 .creator-project-item-heading textarea{resize:vertical}
+
+.creator-project-media-list{display:grid;gap:.45rem;padding:.8rem 0;border-top:1px solid rgba(16,35,38,.12)}
+.creator-project-media-list>p{margin:0 0 .25rem;font:500 .62rem "DM Mono",monospace;letter-spacing:.08em;opacity:.65}
+.creator-project-media-row{display:flex;justify-content:space-between;align-items:center;gap:.8rem;padding:.55rem 0;border-bottom:1px solid rgba(16,35,38,.08)}
+.creator-project-media-row>span{display:flex;align-items:center;gap:.6rem;min-width:0;font-size:.76rem}
+.creator-project-media-row>span>b{font:500 .64rem "DM Mono",monospace;opacity:.6}
+.creator-project-media-row>span>span{overflow-wrap:anywhere}
+.creator-project-media-row>span>small{font-size:.6rem;opacity:.6}
+.creator-project-media-row>div{display:flex;gap:.3rem;flex-shrink:0}
+.creator-project-media-row button{padding:.4rem .55rem;border:1px solid rgba(16,35,38,.25);background:transparent;color:#102326;font:inherit;font-size:.68rem;cursor:pointer}
+.creator-project-media-row button:disabled{opacity:.35;cursor:not-allowed}
+.creator-unassigned-media{display:grid;gap:.8rem;margin-top:1.5rem;padding:1rem;border:1px solid rgba(16,35,38,.16)}
+.creator-unassigned-media h3{margin:0;font-size:1.15rem}
+.creator-unassigned-media label{display:grid;gap:.3rem;font-size:.75rem;font-weight:650}
+.creator-unassigned-media select{padding:.65rem;border:1px solid rgba(16,35,38,.2);background:#fff;color:#102326;font:inherit}
+@media(max-width:520px){.creator-project-media-row{align-items:flex-start;flex-direction:column}.creator-project-media-row>div{width:100%}.creator-project-media-row button{flex:1}}
