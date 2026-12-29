@@ -83,6 +83,9 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
   });
   if (!project) return error("Portfolio project not found.", 404);
   if (project.isPublished) return error("Unpublish this project before deleting it.", 409);
-  await prisma.creatorPortfolioProject.delete({ where: { id } });
+  const deleted = await prisma.creatorPortfolioProject.deleteMany({
+    where: { id, creatorId: user.creatorProfile.id, isPublished: false }
+  });
+  if (deleted.count !== 1) return error("The project changed. Refresh before trying again.", 409);
   return NextResponse.json({ data: { deleted: true } });
 }
