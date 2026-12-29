@@ -1,28 +1,31 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@/server/db";
 import { createCreatorMediaDerivativeUrl } from "@/server/creator-media-storage";
+import { canServeCreatorMediaDerivative } from "@/server/creator-media-policy.mjs";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const ALLOWED_VARIANTS = new Set(["card", "detail", "playback", "poster", "preview"]);
-
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string; variant: string }> }) {
   const { id, variant } = await params;
-  if (!ALLOWED_VARIANTS.has(variant)) return NextResponse.json({ error: "Preview not found." }, { status: 404 });
   const asset = await prisma.creatorMediaAsset.findFirst({
-    where: {
-      id, status: "READY", visibility: "PUBLIC",
-      project: { isPublished: true },
-      creator: { user: { status: "ACTIVE" } }
-    },
-    select: { type: true, derivatives: { where: { variant }, select: { objectKey: true, contentType: true } } }
+    where: { id },
+    select: {
+      type: true, status: true, visibility: true,
+      project: { select: { isPublished: true } },
+      creator: { select: { user: { select: { status: true } } } },
+      derivatives: { where: { variant }, select: { objectKey: true, contentType: true } }
+    }
   });
   const derivative = asset?.derivatives[0];
-  if (!asset || !derivative
-    || (asset.type === "IMAGE" && !["card", "detail"].includes(variant))
-    || (asset.type === "VIDEO" && !["playback", "poster"].includes(variant))
-    || (asset.type === "PDF" && variant !== "preview")) {
+  if (!asset || !derivative || !canServeCreatorMediaDerivative({
+    status: asset.status,
+    visibility: asset.visibility,
+    projectPublished: asset.project?.isPublished === true,
+    creatorActive: asset.creator.user.status === "ACTIVE",
+    type: asset.type,
+    variant
+  })) {
     return NextResponse.json({ error: "Preview not found." }, { status: 404 });
   }
   try {
