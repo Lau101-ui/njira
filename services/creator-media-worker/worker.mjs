@@ -215,15 +215,23 @@ async function processAsset(asset) {
     }
   }, 5 * 60 * 1000);
   heartbeat.unref?.();
-  const directory = await mkdtemp(join(tmpdir(), "njira-media-"));
+  let directory;
   try {
+    // Create the temp directory inside the protected block so setup failures
+    // cannot leave the lease heartbeat running indefinitely.
+    directory = await mkdtemp(join(tmpdir(), "njira-media-"));
     const downloaded = await downloadOriginal(asset, directory);
     const detected = await fileTypeFromFile(downloaded.path);
     if (!detected || detected.mime !== asset.declaredContentType) throw new Error("CREATOR_MEDIA_SIGNATURE_MISMATCH");
     await scanFile(downloaded.path, downloaded.bytes);
 
     const current = await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: "SCANNING", workerLeaseToken: asset.workerLeaseToken },
+      where: {
+        id: asset.id,
+        status: "SCANNING",
+        workerLeaseToken: asset.workerLeaseToken,
+        workerLeaseExpiresAt: { gt: new Date() }
+      },
       data: { scannedAt: new Date(), sha256: downloaded.sha256, actualSizeBytes: BigInt(downloaded.bytes), detectedContentType: detected.mime, status: "PROCESSING" }
     });
     if (current.count !== 1) throw new Error("ASSET_STATE_CHANGED");
@@ -267,7 +275,7 @@ async function processAsset(asset) {
     console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
   } finally {
     clearInterval(heartbeat);
-    await rm(directory, { recursive: true, force: true });
+    if (directory) await rm(directory, { recursive: true, force: true });
   }
 }
 
@@ -538,12 +546,22 @@ async function tick() {
     });
     if (!claimed.count) continue;
     const scanning = await prisma.creatorMediaAsset.updateMany({
-      where: { id: candidate.id, status: "QUARANTINED", workerLeaseToken: leaseToken },
+      where: {
+        id: candidate.id,
+        status: "QUARANTINED",
+        workerLeaseToken: leaseToken,
+        workerLeaseExpiresAt: { gt: new Date() }
+      },
       data: { status: "SCANNING" }
     });
     if (scanning.count) {
       const asset = await prisma.creatorMediaAsset.findFirst({
-        where: { id: candidate.id, status: "SCANNING", workerLeaseToken: leaseToken }
+        where: {
+          id: candidate.id,
+          status: "SCANNING",
+          workerLeaseToken: leaseToken,
+          workerLeaseExpiresAt: { gt: new Date() }
+        }
       });
       if (asset) await processAsset(asset);
     }
