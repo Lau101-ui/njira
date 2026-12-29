@@ -104,3 +104,24 @@ Reconciliation is deliberately conservative: it does not repair database referen
 Each worker atomically changes an UPLOADED asset to QUARANTINED while assigning a random lease token and a 45-minute expiry. It advances the asset to SCANNING and PROCESSING only while holding that token. The worker renews the lease every five minutes. The final transaction can mark an asset READY only when the same token is still present and the lease has not expired. A worker that loses its lease cannot publish its derivatives; it attempts to remove only the derivative objects it uploaded.
 
 Expired leases are changed to PROCESSING_FAILED with `WORKER_LEASE_EXPIRED` for operator review. They are not automatically re-claimed, because a failed worker may have left partial state that needs inspection. Existing pre-lease stale claims with a null lease are also failed after 45 minutes. An operator recovery procedure must inspect object state and logs before resetting an asset to UPLOADED. Do not manually reset records while an old worker instance may still be running.
+
+
+## Lifecycle safety tests
+
+The worker's finalization path is factored into `worker-finalization.mjs` and covered by Node's built-in test runner:
+
+```bash
+npm run test:creator-media-worker
+```
+
+The tests verify that:
+- every media type has its complete required derivative set;
+- missing or duplicate derivative variants cannot pass the READY gate;
+- derivative metadata writes happen before the READY transition;
+- a derivative-record write failure prevents the READY transition;
+- a stale/lost lease prevents the READY transition; and
+- failed object cleanup is reported rather than silently ignored.
+
+The finalization helper runs inside a Prisma transaction in the worker. A transaction failure must roll back derivative metadata and the READY transition together; uploaded R2 objects are then deleted best-effort and any failed cleanup is logged for inventory reconciliation.
+
+These are deterministic unit tests, not a substitute for staging tests against PostgreSQL, Cloudflare R2, FFmpeg/Poppler and ClamAV. In particular, true multi-worker contention and deletion races still require integration tests before launch.
