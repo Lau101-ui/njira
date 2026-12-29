@@ -126,6 +126,18 @@ test("uploaded derivative with failed DB finalisation is an orphan that cleanup 
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: Buffer.from("test-derivative") }));
   const uploaded = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
   assert.equal(uploaded.ContentLength, Buffer.byteLength("test-derivative"));
+  const records = expectedDerivativeVariants("IMAGE").map((variant) => ({
+    assetId: asset.id, variant,
+    objectKey: variant === "thumb" ? objectKey : `${prefix}/${variant}-${asset.id}.webp`,
+    contentType: "image/webp", sizeBytes: 10n
+  }));
+  await assert.rejects(prisma.$transaction((tx) => persistReadyDerivatives(tx, {
+    assetId: asset.id, expectedVariants: expectedDerivativeVariants("IMAGE"), records,
+    leaseWhere: buildLeaseFenceWhere({
+      id: asset.id, status: "PROCESSING", token: "stale-worker-token", now: new Date()
+    })
+  })), /ASSET_STATE_CHANGED/);
+  assert.equal(await prisma.creatorMediaDerivative.count({ where: { assetId: asset.id } }), 0);
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })));
