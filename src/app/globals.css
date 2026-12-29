@@ -507,3 +507,10 @@ h1,h2,h3,p{margin-top:0}h1{font:600 clamp(76px,10vw,148px)/.84 var(--display);le
 .creator-unassigned-media label{display:grid;gap:.3rem;font-size:.75rem;font-weight:650}
 .creator-unassigned-media select{padding:.65rem;border:1px solid rgba(16,35,38,.2);background:#fff;color:#102326;font:inherit}
 @media(max-width:520px){.creator-project-media-row{align-items:flex-start;flex-direction:column}.creator-project-media-row>div{width:100%}.creator-project-media-row button{flex:1}}
+
+.creator-storage-meter{display:grid;gap:.45rem;padding:.9rem 1rem;border:1px solid rgba(16,35,38,.15);background:rgba(255,255,255,.2)}
+.creator-storage-meter>div{display:flex;justify-content:space-between;gap:1rem;align-items:center}
+.creator-storage-meter>div>span{font:500 .64rem "DM Mono",monospace;letter-spacing:.08em;opacity:.65}
+.creator-storage-meter>div>b{font:500 .72rem "DM Mono",monospace}
+.creator-storage-meter progress{width:100%;height:7px;border:0;border-radius:0;overflow:hidden;accent-color:#183b3b}
+.creator-storage-meter>small{font-size:.68rem;line-height:1.5;color:#536764}
