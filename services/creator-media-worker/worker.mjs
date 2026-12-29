@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
+import { once } from "node:events";
 import { PrismaClient } from "@prisma/client";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand, ListObjectsV2Command, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
@@ -85,7 +86,9 @@ async function scanFile(filePath, sizeBytes) {
         for await (const chunk of createReadStream(filePath, { highWaterMark: 64 * 1024 })) {
           const header = Buffer.alloc(4);
           header.writeUInt32BE(chunk.length, 0);
-          if (!socket.write(header) || !socket.write(chunk)) await new Promise((r) => socket.once("drain", r));
+          // Write each frame component independently; short-circuiting here can drop payload bytes.
+          if (!socket.write(header)) await once(socket, "drain");
+          if (!socket.write(chunk)) await once(socket, "drain");
         }
         socket.end(Buffer.alloc(4));
       } catch (error) { finish(error); }
@@ -147,14 +150,19 @@ async function createVideoDerivatives(inputPath, directory) {
   const outputPath = join(directory, "playback.mp4");
   await run("ffmpeg", [
     "-nostdin", "-v", "error", "-i", inputPath, "-map", "0:v:0", "-map", "0:a:0?",
-    "-filter_threads", "1", "-threads", "2", "-vf", "scale='min(1920,iw)':-2", "-c:v", "libx264", "-preset", "veryfast",
+    "-filter_threads", "1", "-threads", "2", "-vf", "scale=min(1920\\,iw):-2", "-c:v", "libx264", "-preset", "veryfast",
     "-crf", "24", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "128k",
     "-movflags", "+faststart", "-fs", "120M", outputPath
   ], 20 * 60_000);
   const outputInfo = await stat(outputPath);
   if (outputInfo.size > 120 * 1024 * 1024) throw new Error("VIDEO_OUTPUT_TOO_LARGE");
   const poster = join(directory, "poster.webp");
-  await run("ffmpeg", ["-nostdin", "-v", "error", "-ss", "1", "-i", inputPath, "-frames:v", "1", "-vf", "scale='min(1280,iw)':-2", "-y", poster], 60_000);
+  try {
+    await run("ffmpeg", ["-nostdin", "-v", "error", "-ss", "1", "-i", inputPath, "-frames:v", "1", "-vf", "scale=min(1280\\,iw):-2", "-y", poster], 60_000);
+  } catch {
+    // Very short clips may not contain a frame at one second.
+    await run("ffmpeg", ["-nostdin", "-v", "error", "-i", inputPath, "-frames:v", "1", "-vf", "scale=min(1280\\,iw):-2", "-y", poster], 60_000);
+  }
   return [
     { variant: "playback", path: outputPath, contentType: "video/mp4", durationMs: Math.round(duration * 1000) },
     { variant: "poster", path: poster, contentType: "image/webp" }
