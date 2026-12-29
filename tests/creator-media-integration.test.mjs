@@ -9,6 +9,7 @@ import { PrismaClient } from "@prisma/client";
 import { claimUploadedAsset } from "../services/creator-media-worker/worker-lifecycle.mjs";
 import { buildLeaseFenceWhere } from "../services/creator-media-worker/worker-lease.mjs";
 import { expectedDerivativeVariants, persistReadyDerivatives } from "../services/creator-media-worker/worker-finalization.mjs";
+import { cleanupDeletedCreatorMediaAsset } from "../services/creator-media-worker/worker-cleanup.mjs";
 
 const enabled = process.env.CREATOR_MEDIA_INTEGRATION === "true";
 const prisma = new PrismaClient();
@@ -141,4 +142,43 @@ test("uploaded derivative with failed DB finalisation is an orphan that cleanup 
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })));
+});
+
+
+test("deleted asset cleanup removes original and derivative objects before clearing PostgreSQL records", { skip: !enabled }, async () => {
+  const asset = await makeAsset("DELETED");
+  const originalKey = asset.originalObjectKey;
+  const derivativeKey = `${prefix}/cleanup-derivative-${asset.id}.webp`;
+  await s3.send(new PutObjectCommand({ Bucket: bucket, Key: originalKey, Body: Buffer.from("original") }));
+  await s3.send(new PutObjectCommand({ Bucket: bucket, Key: derivativeKey, Body: Buffer.from("derivative") }));
+  await prisma.creatorMediaDerivative.create({
+    data: {
+      assetId: asset.id,
+      variant: "thumb",
+      objectKey: derivativeKey,
+      contentType: "image/webp",
+      sizeBytes: BigInt(Buffer.byteLength("derivative"))
+    }
+  });
+  await prisma.creatorMediaAsset.update({
+    where: { id: asset.id },
+    data: { processingErrorCode: "MEDIA_DELETE_PENDING" }
+  });
+  const pending = await prisma.creatorMediaAsset.findUniqueOrThrow({
+    where: { id: asset.id },
+    include: { derivatives: true }
+  });
+  const result = await cleanupDeletedCreatorMediaAsset({
+    db: prisma,
+    asset: pending,
+    deleteObject: async (key) => {
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    }
+  });
+  assert.equal(result.deletedObjectCount, 2);
+  await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: originalKey })));
+  await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: derivativeKey })));
+  const stored = await prisma.creatorMediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
+  assert.equal(stored.processingErrorCode, null);
+  assert.equal(await prisma.creatorMediaDerivative.count({ where: { assetId: asset.id } }), 0);
 });
