@@ -7,7 +7,7 @@ import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
 import { PrismaClient } from "@prisma/client";
-import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
+import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
 import sharp from "sharp";
 
@@ -242,7 +242,67 @@ async function processAsset(asset) {
   }
 }
 
+async function cleanupAbandonedUploads() {
+  // Wait beyond the maximum 10-minute presigned URL lifetime so a PUT already
+  // in flight cannot recreate an object immediately after cleanup.
+  const expiredBefore = new Date(Date.now() - 11 * 60 * 1000);
+  const expired = await prisma.creatorMediaAsset.findMany({
+    where: { status: "INITIATED", uploadExpiresAt: { lt: expiredBefore } },
+    orderBy: { uploadExpiresAt: "asc" },
+    take: 25,
+    select: { id: true, uploadIntentTokenHash: true }
+  });
+
+  for (const asset of expired) {
+    await prisma.creatorMediaAsset.updateMany({
+      where: {
+        id: asset.id, status: "INITIATED",
+        uploadExpiresAt: { lt: expiredBefore },
+        uploadIntentTokenHash: asset.uploadIntentTokenHash
+      },
+      data: {
+        status: "DELETED",
+        processingErrorCode: "ABORT_CLEANUP_PENDING",
+        uploadIntentTokenHash: createHash("sha256").update(randomUUID()).digest("hex")
+      }
+    });
+  }
+
+  const pending = await prisma.creatorMediaAsset.findMany({
+    where: { status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
+    orderBy: { updatedAt: "asc" },
+    take: 50,
+    select: { id: true, originalObjectKey: true, storageUploadId: true }
+  });
+
+  for (const asset of pending) {
+    try {
+      if (asset.storageUploadId) {
+        try {
+          await s3.send(new AbortMultipartUploadCommand({
+            Bucket: bucket, Key: asset.originalObjectKey, UploadId: asset.storageUploadId
+          }));
+        } catch (error) {
+          if (!(error instanceof Error && error.name === "NoSuchUpload")) throw error;
+        }
+      }
+      await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: asset.originalObjectKey }));
+      await prisma.creatorMediaAsset.updateMany({
+        where: { id: asset.id, status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
+        data: { storageUploadId: null, processingErrorCode: null }
+      });
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "creator_media_abandoned_upload_cleanup_failed",
+        assetId: asset.id,
+        message: error instanceof Error ? error.message : "unknown"
+      }));
+    }
+  }
+}
+
 async function tick() {
+  await cleanupAbandonedUploads();
   // Processing has a hard upper bound below 45 minutes. Mark abandoned claims for
   // operator review rather than silently leaving assets stuck in SCANNING/PROCESSING.
   const staleBefore = new Date(Date.now() - 45 * 60 * 1000);
