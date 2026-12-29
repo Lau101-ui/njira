@@ -101,6 +101,13 @@ export async function POST(request: Request) {
       const storageQuota = validateCreatorMediaAccountStorage({ reservedBytes, requestedBytes: BigInt(expectedSizeBytes) });
       if (!storageQuota.ok) throw new Error("ACCOUNT_STORAGE_LIMIT_REACHED");
 
+      const storageUsage = await getCreatorMediaStorageUsage(tx, user.creatorProfile!.id);
+      const quota = validateCreatorMediaAccountStorage({
+        reservedBytes: storageUsage.usedBytes,
+        requestedBytes: BigInt(expectedSizeBytes)
+      });
+      if (!quota.ok) throw new Error("ACCOUNT_STORAGE_LIMIT_REACHED");
+
       if (projectId) {
         const counts = await tx.creatorMediaAsset.groupBy({
           by: ["type"],
@@ -197,6 +204,7 @@ export async function POST(request: Request) {
     if (error instanceof Error && error.message === "IDEMPOTENCY_REPLAY") return jsonError("This upload intent already exists. Use a new idempotency key to start another upload.", 409);
     if (error instanceof Error && error.message === "ACCOUNT_STORAGE_LIMIT_REACHED") return jsonError("This upload would exceed the creator storage allowance.", 409);
     if (error instanceof Error && error.message === "PROJECT_MEDIA_LIMIT_REACHED") return jsonError("This portfolio project has reached its media limit.", 409);
+    if (error instanceof Error && error.message === "ACCOUNT_STORAGE_LIMIT_REACHED") return jsonError(`Your creator media storage limit of ${Math.round(CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES / (1024 * 1024 * 1024))} GiB has been reached. Remove media you no longer need or contact NJIRA support for a higher limit.`, 409);
     if (error instanceof Error && error.message === "CREATOR_MEDIA_RATE_LIMITED") return jsonError("Too many upload intents were created. Try again later.", 429);
     console.error("NJIRA creator media upload intent creation failed.");
     return jsonError("A secure upload intent could not be created.", 503);
