@@ -14,7 +14,7 @@ This document defines the implementation boundary and rollout contract. The Pris
 
 Do not reuse a public portfolio-media URL for a private deliverable. Do not expose original camera files or full-resolution masters by default. The new schema stores private object keys, upload expiry, expected/actual byte counts, checksums, processing state, and derivative metadata; it does not itself enforce upload policy or visibility.
 
-## Proposed initial limits (configurable policy, not yet enforced)
+## Initial enforced upload and project limits (configurable policy)
 
 | Asset | Initial maximum |
 | --- | ---: |
@@ -24,7 +24,7 @@ Do not reuse a public portfolio-media URL for a private deliverable. Do not expo
 | Images per portfolio project | 20 |
 | Videos per portfolio project | 3 |
 
-Apply per-account storage quotas and upload-rate limits in addition to per-file limits. These values are starting product limits and should be tuned after observing real creator workflows, bandwidth, storage cost, and abuse patterns.
+The per-file and per-project limits above are enforced by the upload-intent path. Per-account aggregate storage quotas are not yet implemented; upload-intent creation is currently rate-limited to 20 per creator per 10 minutes. Tune these values after observing real creator workflows, bandwidth, storage cost, and abuse patterns.
 
 ## Upload architecture
 
