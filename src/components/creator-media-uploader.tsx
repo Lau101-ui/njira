@@ -71,6 +71,10 @@ export function CreatorMediaUploader({ assets }: { assets: Asset[] }) {
       setError("Choose a JPEG, PNG, WebP, AVIF, MP4, WebM, QuickTime or PDF file.");
       return;
     }
+    if (type === "VIDEO" && pendingVideoId) {
+      setError("Resume or finish the interrupted video before starting another video upload.");
+      return;
+    }
     setBusy(true);
     setError("");
     setNotice("");
