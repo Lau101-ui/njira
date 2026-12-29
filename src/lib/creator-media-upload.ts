@@ -280,7 +280,7 @@ export async function uploadCreatorMediaFile(
 ): Promise<CreatorMediaUploadResult> {
   throwIfAborted(options.signal);
   const idempotency = await getUploadIdempotencyKey(file, options);
-  let intentResponse = await apiRequest<{ data: SingleIntent | MultipartIntent | RecoveryIntent }>(
+  const intentResponse = await apiRequest<{ data: SingleIntent | MultipartIntent | RecoveryIntent }>(
     "/api/creator-media/upload-intents",
     {
       method: "POST",
