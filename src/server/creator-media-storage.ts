@@ -211,7 +211,7 @@ export async function deleteCreatorMediaQuarantineObject(objectKey: string): Pro
 export async function createCreatorMediaDerivativeUrl(objectKey: string): Promise<string> {
   if (!objectKey.startsWith("derivatives/creator-media/")) throw new Error("CREATOR_MEDIA_DERIVATIVE_KEY_INVALID");
   const { client, bucket } = getCreatorMediaStorage();
-  return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: objectKey }), { expiresIn: 60 });
+  return getSignedUrl(client, new GetObjectCommand({ Bucket: bucket, Key: objectKey }), { expiresIn: 20 * 60 });
 }
 
 /** Verify a completed quarantine object without downloading its full contents in Next.js. */
