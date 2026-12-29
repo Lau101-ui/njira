@@ -11,7 +11,7 @@ function mockDb() {
         creatorMediaDerivative: { async deleteMany() { state.derivativeRows = 0; return { count: 2 }; } },
         creatorMediaAsset: {
           async updateMany({ where, data }) {
-            if (where.id !== "asset-1" || where.status !== "DELETED" || where.processingErrorCode !== state.marker) return { count: 0 };
+            if (where.id !== "asset-1" || !["DELETED", "REJECTED"].includes(where.status) || where.processingErrorCode !== state.marker) return { count: 0 };
             state.marker = data.processingErrorCode;
             state.storageUploadId = data.storageUploadId;
             return { count: 1 };
@@ -74,4 +74,21 @@ test("a stale cleanup worker cannot clear derivative rows after another worker f
   assert.deepEqual(deleted, ["quarantine/original", "derivatives/thumb"]);
   assert.equal(result.databaseFinalised, false);
   assert.equal(db.state.derivativeRows, 2);
+});
+
+test("rejected originals are cleaned while preserving the rejection state", async () => {
+  const db = mockDb();
+  db.state.marker = "REJECTED_CLEANUP_PENDING";
+  const deleted = [];
+  const result = await cleanupDeletedCreatorMediaAsset({
+    db,
+    asset: {
+      id: "asset-1", status: "REJECTED", processingErrorCode: "REJECTED_CLEANUP_PENDING",
+      originalObjectKey: "quarantine/rejected-original", derivatives: []
+    },
+    deleteObject: async (key) => deleted.push(key)
+  });
+  assert.deepEqual(deleted, ["quarantine/rejected-original"]);
+  assert.equal(result.databaseFinalised, true);
+  assert.equal(db.state.marker, null);
 });
