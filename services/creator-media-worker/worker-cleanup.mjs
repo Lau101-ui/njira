@@ -1,7 +1,7 @@
-const PENDING_CLEANUP_CODES = new Set(["MEDIA_DELETE_PENDING", "ABORT_CLEANUP_PENDING"]);
+const PENDING_CLEANUP_CODES = new Set(["MEDIA_DELETE_PENDING", "ABORT_CLEANUP_PENDING", "REJECTED_CLEANUP_PENDING"]);
 
 export async function cleanupDeletedCreatorMediaAsset({ db, asset, abortMultipart, deleteObject }) {
-  if (!db?.$transaction || !asset?.id || asset.status !== "DELETED") throw new Error("INVALID_DELETED_MEDIA_ASSET");
+  if (!db?.$transaction || !asset?.id || !["DELETED", "REJECTED"].includes(asset.status)) throw new Error("INVALID_DELETED_MEDIA_ASSET");
   if (!PENDING_CLEANUP_CODES.has(asset.processingErrorCode)) throw new Error("MEDIA_CLEANUP_NOT_PENDING");
   if (typeof deleteObject !== "function") throw new Error("DELETE_OBJECT_REQUIRED");
 
@@ -17,7 +17,7 @@ export async function cleanupDeletedCreatorMediaAsset({ db, asset, abortMultipar
   // this worker must not perform a second, unguarded DB cleanup.
   const finalised = await db.$transaction(async (tx) => {
     const updated = await tx.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: "DELETED", processingErrorCode: asset.processingErrorCode },
+      where: { id: asset.id, status: asset.status, processingErrorCode: asset.processingErrorCode },
       data: { storageUploadId: null, processingErrorCode: null }
     });
     if (updated.count !== 1) return false;
