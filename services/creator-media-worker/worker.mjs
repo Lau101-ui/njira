@@ -331,12 +331,13 @@ async function reconcileStorage() {
   let missingOriginals = 0;
   let missingDerivatives = 0;
   let continuationToken;
+  let inventoryTruncated = false;
 
   // Inventory is paginated and bounded by the two dedicated media prefixes.
   for (let page = 0; page < 20; page += 1) {
     const listed = await s3.send(new ListObjectsV2Command({
       Bucket: bucket,
-      Prefix: page === 0 ? "quarantine/creator-media/" : undefined,
+      Prefix: "quarantine/creator-media/",
       ContinuationToken: continuationToken,
       MaxKeys: 500
     }));
@@ -351,8 +352,7 @@ async function reconcileStorage() {
       orphanCandidates += 1;
       console.warn(JSON.stringify({
         event: "creator_media_orphan_candidate",
-        objectKey: object.Key,
-        ageHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
+        objectAgeHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
         deletionEnabled: ORPHAN_DELETE_ENABLED
       }));
       if (ORPHAN_DELETE_ENABLED) {
@@ -361,6 +361,7 @@ async function reconcileStorage() {
       }
     }
     if (!listed.IsTruncated || !listed.NextContinuationToken) break;
+    if (page === 19) inventoryTruncated = true;
     continuationToken = listed.NextContinuationToken;
   }
 
@@ -383,8 +384,7 @@ async function reconcileStorage() {
       orphanCandidates += 1;
       console.warn(JSON.stringify({
         event: "creator_media_orphan_candidate",
-        objectKey: object.Key,
-        ageHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
+        objectAgeHours: Math.floor((Date.now() - object.LastModified.getTime()) / 3_600_000),
         deletionEnabled: ORPHAN_DELETE_ENABLED
       }));
       if (ORPHAN_DELETE_ENABLED) {
@@ -393,6 +393,7 @@ async function reconcileStorage() {
       }
     }
     if (!listed.IsTruncated || !listed.NextContinuationToken) break;
+    if (page === 19) inventoryTruncated = true;
     continuationToken = listed.NextContinuationToken;
   }
 
@@ -439,6 +440,7 @@ async function reconcileStorage() {
     missingOriginals,
     missingDerivatives,
     orphanDeletionEnabled: ORPHAN_DELETE_ENABLED,
+    inventoryTruncated,
     durationMs: Date.now() - startedAt
   }));
 }
