@@ -271,15 +271,15 @@ async function cleanupAbandonedUploads() {
   const pending = await prisma.creatorMediaAsset.findMany({
     where: {
       status: "DELETED",
-      processingErrorCode: "ABORT_CLEANUP_PENDING",
-      OR: [
-        { storageUploadId: { not: null } },
-        { uploadExpiresAt: { lt: expiredBefore } }
-      ]
+      processingErrorCode: { in: ["ABORT_CLEANUP_PENDING", "MEDIA_DELETE_PENDING"] },
+      uploadExpiresAt: { lt: expiredBefore }
     },
     orderBy: { updatedAt: "asc" },
     take: 50,
-    select: { id: true, originalObjectKey: true, storageUploadId: true }
+    select: {
+      id: true, originalObjectKey: true, storageUploadId: true, processingErrorCode: true,
+      derivatives: { select: { id: true, objectKey: true } }
+    }
   });
 
   for (const asset of pending) {
@@ -294,13 +294,20 @@ async function cleanupAbandonedUploads() {
         }
       }
       await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: asset.originalObjectKey }));
-      await prisma.creatorMediaAsset.updateMany({
-        where: { id: asset.id, status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
-        data: { storageUploadId: null, processingErrorCode: null }
+      for (const derivative of asset.derivatives) {
+        await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: derivative.objectKey }));
+      }
+      await prisma.$transaction(async (tx) => {
+        await tx.creatorMediaDerivative.deleteMany({ where: { assetId: asset.id } });
+        await tx.creatorMediaAsset.updateMany({
+          where: { id: asset.id, status: "DELETED", processingErrorCode: asset.processingErrorCode },
+          data: { storageUploadId: null, processingErrorCode: null }
+        });
       });
+      console.log(JSON.stringify({ event: "creator_media_storage_deleted", assetId: asset.id, derivativeCount: asset.derivatives.length }));
     } catch (error) {
       console.error(JSON.stringify({
-        event: "creator_media_abandoned_upload_cleanup_failed",
+        event: "creator_media_storage_cleanup_failed",
         assetId: asset.id,
         message: error instanceof Error ? error.message : "unknown"
       }));
