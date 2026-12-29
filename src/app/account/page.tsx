@@ -13,6 +13,8 @@ import { MilestoneActionButton } from "@/components/milestone-action-button";
 import { MilestoneDeliveryPanel } from "@/components/milestone-delivery-panel";
 import { CreatorMediaUploader } from "@/components/creator-media-uploader";
 import { CreatorPortfolioManager } from "@/components/creator-portfolio-manager";
+import { getCreatorMediaStorageUsage } from "@/server/creator-media-quota";
+import { CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES } from "@/server/creator-media-policy.mjs";
 
 export const dynamic = "force-dynamic";
 
@@ -57,6 +59,7 @@ export default async function AccountPage() {
     }
   });
   if (!user || user.status !== "ACTIVE") redirect("/login");
+  const creatorMediaUsage = user.creatorProfile ? await prisma.$transaction((tx) => getCreatorMediaStorageUsage(tx, user.creatorProfile!.id)) : null;
   const availableCreatorMedia = user.creatorProfile ? await prisma.creatorMediaAsset.findMany({
     where: { creatorId: user.creatorProfile.id, projectId: null, status: "READY", type: { in: ["IMAGE", "VIDEO"] } },
     orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, displayName: true }
@@ -83,6 +86,8 @@ export default async function AccountPage() {
         handle={user.creatorProfile.handle}
         initialProjects={user.creatorProfile.portfolioProjects}
         availableMedia={availableCreatorMedia}
+        storageUsageBytes={Number(creatorMediaUsage?.usedBytes ?? 0n)}
+        storageLimitBytes={CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES}
       />}
       {user.creatorProfile && <CreatorMediaUploader
         projects={user.creatorProfile.portfolioProjects.map(({ id, title }) => ({ id, title }))}
