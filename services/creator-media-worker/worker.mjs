@@ -188,6 +188,33 @@ async function uploadDerivative(asset, derivative) {
 
 async function processAsset(asset) {
   const uploadedDerivativeKeys = [];
+  let leaseLost = false;
+  let heartbeatRunning = false;
+  const heartbeat = setInterval(async () => {
+    if (heartbeatRunning || leaseLost) return;
+    heartbeatRunning = true;
+    try {
+      const renewed = await prisma.creatorMediaAsset.updateMany({
+        where: {
+          id: asset.id,
+          status: { in: ["SCANNING", "PROCESSING"] },
+          workerLeaseToken: asset.workerLeaseToken,
+          workerLeaseExpiresAt: { gt: new Date() }
+        },
+        data: { workerLeaseExpiresAt: new Date(Date.now() + 45 * 60 * 1000) }
+      });
+      if (renewed.count !== 1) leaseLost = true;
+    } catch (error) {
+      console.error(JSON.stringify({
+        event: "creator_media_worker_lease_renewal_failed",
+        assetId: asset.id,
+        message: error instanceof Error ? error.message : "unknown"
+      }));
+    } finally {
+      heartbeatRunning = false;
+    }
+  }, 5 * 60 * 1000);
+  heartbeat.unref?.();
   const directory = await mkdtemp(join(tmpdir(), "njira-media-"));
   try {
     const downloaded = await downloadOriginal(asset, directory);
@@ -213,6 +240,7 @@ async function processAsset(asset) {
       uploadedDerivativeKeys.push(record.objectKey);
       records.push(record);
     }
+    if (leaseLost) throw new Error("WORKER_LEASE_LOST");
     await prisma.$transaction(async (tx) => {
       for (const record of records) {
         await tx.creatorMediaDerivative.upsert({
@@ -221,7 +249,7 @@ async function processAsset(asset) {
         });
       }
       const ready = await tx.creatorMediaAsset.updateMany({
-        where: { id: asset.id, status: "PROCESSING", workerLeaseToken: asset.workerLeaseToken },
+        where: { id: asset.id, status: "PROCESSING", workerLeaseToken: asset.workerLeaseToken, workerLeaseExpiresAt: { gt: new Date() } },
         data: { status: "READY", visibility: "PRIVATE", processedAt: new Date(), processingErrorCode: null, workerLeaseToken: null, workerLeaseExpiresAt: null }
       });
       if (ready.count !== 1) throw new Error("ASSET_STATE_CHANGED");
@@ -238,6 +266,7 @@ async function processAsset(asset) {
     });
     console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
   } finally {
+    clearInterval(heartbeat);
     await rm(directory, { recursive: true, force: true });
   }
 }
@@ -380,7 +409,7 @@ async function reconcileStorage() {
   }
 
   continuationToken = undefined;
-  for (let page = 0; page < 20; page += 1) {
+  while (true) {
     const listed = await s3.send(new ListObjectsV2Command({
       Bucket: bucket,
       Prefix: "derivatives/creator-media/",
@@ -407,7 +436,6 @@ async function reconcileStorage() {
       }
     }
     if (!listed.IsTruncated || !listed.NextContinuationToken) break;
-    if (page === 19) inventoryTruncated = true;
     continuationToken = listed.NextContinuationToken;
   }
 
