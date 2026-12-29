@@ -24,3 +24,13 @@ export const CREATOR_MEDIA_TRANSITIONS: Readonly<Record<string, ReadonlySet<stri
 export const CREATOR_MEDIA_MULTIPART_PART_SIZE_BYTES: number;
 export function getCreatorMediaMultipartPartCount(expectedSizeBytes: number): number;
 export function getCreatorMediaMultipartPartSize(expectedSizeBytes: number, partNumber: number): number;
+
+export function canPublishCreatorPortfolioProject(input: { readyMediaCount: number }): boolean;
+export function canServeCreatorMediaDerivative(input: {
+  status: string;
+  visibility: string;
+  projectPublished: boolean;
+  creatorActive: boolean;
+  type: CreatorMediaType;
+  variant: string;
+}): boolean;
