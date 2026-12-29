@@ -65,6 +65,14 @@ The media pipeline needs a distinct asynchronous worker contract:
 - Videos require a resource-limited transcoding worker with CPU, memory, duration, resolution, and output-size caps.
 - The worker must be isolated from the public web process and have no broad database or storage permissions.
 
+## Creator workspace interface
+
+The creator account workspace now includes a private media intake panel backed by `src/lib/creator-media-upload.ts`. It accepts the configured image, video, and PDF formats, uploads directly to private R2 storage, shows byte progress, and lists the creator's latest 12 assets and processing states.
+
+For resumable videos, the browser stores only the asset ID in local storage. The creator must reselect the original filename and same-size file after a reload; the server returns a fresh one-time token and the list of complete parts. This client-side filename/size check prevents common accidental mismatches but is not a cryptographic identity check. The processing worker remains responsible for validating the completed media bytes. Pausing a video keeps its multipart session available until the 24-hour intent expiry. Images and PDFs use single PUT and do not currently support resume.
+
+The workspace does not yet provide portfolio-project creation, public publishing controls, or public derivative delivery. Upload status `READY` means processing completed; it does not make the original or derivatives public. Publication must be a separate explicit, authorized action.
+
 ## Rollout gates
 
 Do not enable creator media uploads until all are true:
