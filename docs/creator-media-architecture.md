@@ -129,7 +129,7 @@ A separate worker now exists under `services/creator-media-worker`. It claims `U
 - Videos: H.264/AAC MP4 playback derivative and WebP poster, with duration, source-dimension, output-size, CPU-thread, and process-time limits.
 - PDFs: first-page WebP preview using Poppler, then Sharp re-encoding.
 
-Only after derivative uploads and database records succeed does the worker set the asset to `READY`; visibility remains `PRIVATE`. It does not publish originals or derivatives. Failed derivative uploads are cleaned up best-effort. Claims older than 45 minutes are marked `PROCESSING_FAILED` for operator review rather than left indefinitely in a claimed state. The worker now retries cleanup of expired and explicitly cancelled upload intents, including incomplete multipart sessions and abandoned quarantine objects. Retention/cleanup of successfully processed original masters, derivative deletion jobs, automatic processing retries, and public derivative delivery remain separate work.
+Only after derivative uploads and database records succeed does the worker set the asset to `READY`; visibility remains `PRIVATE`. It does not publish originals or derivatives. Failed derivative uploads are cleaned up best-effort. Claims older than 45 minutes are marked `PROCESSING_FAILED` for operator review rather than left indefinitely in a claimed state. The worker now retries cleanup of expired and explicitly cancelled upload intents, including incomplete multipart sessions and abandoned quarantine objects. Retention/cleanup of successfully processed original masters, derivative deletion jobs, and automatic processing retries remain separate work.
 
 The worker uses separate `R2_CREATOR_MEDIA_WORKER_ACCESS_KEY_ID` and `R2_CREATOR_MEDIA_WORKER_SECRET_ACCESS_KEY` credentials. Restrict these to reading quarantine objects, deleting expired/cancelled quarantine objects, aborting incomplete multipart sessions, and writing/deleting derivative objects only. The web route credentials and worker credentials must not be shared. A dedicated ClamAV daemon must be configured for at least the application maximum (see `services/creator-media-worker/clamd.conf`) and reachable only on the private worker network. Do not alter the existing milestone-delivery scanner.
 
@@ -137,6 +137,15 @@ Build the worker image from the repository root with `docker build -f services/c
 
 This is committed implementation code, not a deployed worker or verified production pipeline. Database migration, worker deployment, ClamAV provisioning, R2 policies, temporary-disk limits, monitoring, integration tests, and rollout gates remain outstanding. Keep uploads disabled until those are complete.
 
+
+
+## Portfolio project management and public previews
+
+The creator workspace now supports creating, editing, publishing, unpublishing, and deleting unpublished portfolio projects. Images and videos can be attached to a project during upload; PDFs remain in the private media library and cannot be attached to visual showcase projects. Publishing requires at least one asset in `READY` state. Publishing changes visibility only for READY image/video assets in that project; unpublishing returns the project's assets to `PRIVATE`. Newly processed assets added to an already published project remain private until the creator explicitly refreshes the published previews.
+
+The public creator profile displays only published projects and READY assets marked `PUBLIC`. Public image, video playback, and poster reads use `GET /api/creator-portfolio/media/{assetId}/{variant}`, which checks active creator, published project, READY status, and public visibility before redirecting to a short-lived signed derivative URL. Signed derivative URLs expire after 20 minutes to allow video preview playback. Only generated derivative keys under `derivatives/creator-media/` can be signed by the helper. Original quarantine objects are never served by this route.
+
+Project management and public-preview delivery are implemented in the feature branch, but remain unverified against a provisioned R2 bucket and production database. Public previews will not work until the schema migration, worker, private R2 storage, and credentials are correctly deployed. Account-wide storage quotas, project/media reordering, removal of individual assets from projects, original-master retention, and derivative deletion remain outstanding.
 
 ## Resumable video upload implementation
 
