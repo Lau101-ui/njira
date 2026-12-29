@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Project = {
@@ -20,6 +20,8 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+
+  useEffect(() => { setProjects(initialProjects); }, [initialProjects]);
 
   async function request(url: string, method: string, body?: unknown) {
     const response = await fetch(url, {
@@ -75,6 +77,7 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
     <p className="eyebrow">YOUR SELECTED WORK / PORTFOLIO</p>
     <h2>Build a body of work.</h2>
     <p className="workspace-copy">Group processed images and videos into projects. Publishing is explicit; only ready derivatives are shown publicly. Originals remain private.</p>
+    <div className="creator-project-item-actions"><button type="button" className="creator-project-secondary" onClick={() => router.refresh()}>Refresh processing status</button></div>
     <form className="creator-project-form" onSubmit={createProject}>
       <label>Project title<input value={title} onChange={(event) => setTitle(event.target.value)} minLength={2} maxLength={100} required placeholder="e.g. A visual identity for..." /></label>
       <label>Short description<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={3} placeholder="What was the brief, approach or outcome?" /></label>
