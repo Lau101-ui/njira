@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     if (!project) return jsonError("Portfolio project not found.", 404);
   }
 
-  let created: { asset: { id: string; uploadExpiresAt: Date }; objectKey: string; uploadToken: string } | undefined;
+  let created: { replay?: boolean; asset: { id: string; uploadExpiresAt: Date; status?: string }; objectKey: string; uploadToken: string } | undefined;
   let multipartUploadId: string | undefined;
   try {
     created = await prisma.$transaction(async (tx) => {
@@ -70,13 +70,8 @@ export async function POST(request: Request) {
 
       const existing = await tx.creatorMediaAsset.findUnique({
         where: { creatorId_idempotencyKey: { creatorId: user.creatorProfile!.id, idempotencyKey } },
-        select: { id: true, type: true, declaredContentType: true, expectedSizeBytes: true, displayName: true, projectId: true, status: true }
+        select: { id: true, type: true, declaredContentType: true, expectedSizeBytes: true, displayName: true, projectId: true, status: true, uploadExpiresAt: true }
       });
-      const recentIntents = await tx.creatorMediaAsset.count({
-        where: { creatorId: user.creatorProfile!.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }
-      });
-      if (recentIntents >= 20) throw new Error("CREATOR_MEDIA_RATE_LIMITED");
-
       if (existing) {
         const samePayload = existing.type === type
           && existing.declaredContentType === contentType
@@ -84,8 +79,18 @@ export async function POST(request: Request) {
           && existing.displayName === displayName
           && existing.projectId === projectId;
         if (!samePayload) throw new Error("IDEMPOTENCY_CONFLICT");
-        throw new Error("IDEMPOTENCY_REPLAY");
+        return {
+          replay: true,
+          asset: { id: existing.id, uploadExpiresAt: existing.uploadExpiresAt, status: existing.status },
+          objectKey: "",
+          uploadToken: ""
+        };
       }
+
+      const recentIntents = await tx.creatorMediaAsset.count({
+        where: { creatorId: user.creatorProfile!.id, createdAt: { gte: new Date(Date.now() - 10 * 60 * 1000) } }
+      });
+      if (recentIntents >= 20) throw new Error("CREATOR_MEDIA_RATE_LIMITED");
 
       const storageUsage = await getCreatorMediaStorageUsage(tx, user.creatorProfile!.id);
       const storageQuota = validateCreatorMediaAccountStorage({
@@ -139,6 +144,21 @@ export async function POST(request: Request) {
       return { asset, objectKey, uploadToken };
     });
 
+    if (created.replay) {
+      if (created.asset.status !== "INITIATED") {
+        return NextResponse.json({ data: { assetId: created.asset.id, status: created.asset.status } });
+      }
+      return NextResponse.json({
+        data: {
+          assetId: created.asset.id,
+          status: "INITIATED",
+          recoveryRequired: true,
+          resumeEndpoint: `/api/creator-media/assets/${created.asset.id}/resume`,
+          expiresAt: created.asset.uploadExpiresAt.toISOString()
+        }
+      });
+    }
+
     // Videos use multipart upload so interrupted transfers can resume by retrying
     // only failed parts. Images and PDFs keep the simpler conditional single PUT.
     if (type === "VIDEO") {
@@ -187,7 +207,6 @@ export async function POST(request: Request) {
       await prisma.creatorMediaAsset.deleteMany({ where: { id: created.asset.id, status: "INITIATED" } }).catch(() => undefined);
     }
     if (error instanceof Error && error.message === "IDEMPOTENCY_CONFLICT") return jsonError("This idempotency key was already used with different upload details.", 409);
-    if (error instanceof Error && error.message === "IDEMPOTENCY_REPLAY") return jsonError("This upload intent already exists. Use a new idempotency key to start another upload.", 409);
     if (error instanceof Error && error.message === "PROJECT_MEDIA_LIMIT_REACHED") return jsonError("This portfolio project has reached its media limit.", 409);
     if (error instanceof Error && error.message === "ACCOUNT_STORAGE_LIMIT_REACHED") return jsonError(`Your creator media storage limit of ${Math.round(CREATOR_MEDIA_ACCOUNT_STORAGE_LIMIT_BYTES / (1024 * 1024 * 1024))} GiB has been reached. Remove media you no longer need or contact NJIRA support for a higher limit.`, 409);
     if (error instanceof Error && error.message === "CREATOR_MEDIA_RATE_LIMITED") return jsonError("Too many upload intents were created. Try again later.", 429);
