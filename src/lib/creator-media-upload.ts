@@ -43,6 +43,7 @@ type MultipartIntent = {
   resumeEndpoint?: string;
   uploadedPartNumbers?: number[];
   expectedSizeBytes?: number;
+  expectedDisplayName?: string;
 };
 
 function throwIfAborted(signal?: AbortSignal) {
@@ -297,6 +298,9 @@ export async function resumeCreatorMediaVideoUpload(
   options.onUploadToken?.(intent.assetId, intent.uploadToken);
   if (intent.expectedSizeBytes !== undefined && intent.expectedSizeBytes !== file.size) {
     throw new Error("The selected file size does not match the original upload.");
+  }
+  if (intent.expectedDisplayName && intent.expectedDisplayName !== file.name) {
+    throw new Error("Select the original file with the same filename to resume this upload.");
   }
   return uploadMultipart(file, intent, options.signal, options.onProgress);
 }
