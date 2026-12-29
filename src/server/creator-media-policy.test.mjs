@@ -63,3 +63,24 @@ test("rejects invalid multipart sizes and part numbers", () => {
 test("keeps resumable video intents open for a day on slower connections", () => {
   assert.equal(CREATOR_MEDIA_MULTIPART_UPLOAD_TTL_MS, 24 * 60 * 60 * 1000);
 });
+
+import { canPublishCreatorPortfolioProject, canServeCreatorMediaDerivative } from "./creator-media-policy.mjs";
+
+test("portfolio projects require at least one ready media asset to publish", () => {
+  assert.equal(canPublishCreatorPortfolioProject({ readyMediaCount: 1 }), true);
+  assert.equal(canPublishCreatorPortfolioProject({ readyMediaCount: 0 }), false);
+  assert.equal(canPublishCreatorPortfolioProject({ readyMediaCount: -1 }), false);
+  assert.equal(canPublishCreatorPortfolioProject({ readyMediaCount: 1.5 }), false);
+});
+
+test("public derivatives require ready, public media in a published project owned by an active creator", () => {
+  const base = { status: "READY", visibility: "PUBLIC", projectPublished: true, creatorActive: true, type: "IMAGE", variant: "card" };
+  assert.equal(canServeCreatorMediaDerivative(base), true);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, status: "PROCESSING" }), false);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, visibility: "PRIVATE" }), false);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, projectPublished: false }), false);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, creatorActive: false }), false);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, variant: "original" }), false);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, type: "VIDEO", variant: "playback" }), true);
+  assert.equal(canServeCreatorMediaDerivative({ ...base, type: "PDF", variant: "preview" }), true);
+});
