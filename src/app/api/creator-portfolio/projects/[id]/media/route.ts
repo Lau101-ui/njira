@@ -89,6 +89,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   if (!Array.isArray(assetIds) || assetIds.length > 23 || !assetIds.every((id) => typeof id === "string" && id.length <= 128)
     || new Set(assetIds).size !== assetIds.length) return error("assetIds must be a unique list of up to 23 asset IDs.", 400);
 
+  const orderedIds = assetIds as string[];
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${identity.creatorId})::bigint)`;
@@ -100,15 +101,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
         where: { projectId, creatorId: identity.creatorId, status: "READY", type: { in: ["IMAGE", "VIDEO"] } },
         select: { id: true }
       });
-      if (current.length !== assetIds.length || current.some((asset) => !assetIds.includes(asset.id))) throw new Error("MEDIA_SET_CHANGED");
-      for (let index = 0; index < assetIds.length; index++) {
+      if (current.length !== orderedIds.length || current.some((asset) => !orderedIds.includes(asset.id))) throw new Error("MEDIA_SET_CHANGED");
+      for (let index = 0; index < orderedIds.length; index++) {
         await tx.creatorMediaAsset.updateMany({
-          where: { id: assetIds[index], projectId, creatorId: identity.creatorId, status: "READY" },
+          where: { id: orderedIds[index], projectId, creatorId: identity.creatorId, status: "READY" },
           data: { sortOrder: index }
         });
       }
     });
-    return NextResponse.json({ data: { reordered: true, count: assetIds.length } });
+    return NextResponse.json({ data: { reordered: true, count: orderedIds.length } });
   } catch (caught) {
     const code = caught instanceof Error ? caught.message : "";
     if (code === "PROJECT_NOT_FOUND") return error("Portfolio project not found.", 404);
