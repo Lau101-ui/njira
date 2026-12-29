@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 
 type Project = {
@@ -32,7 +32,7 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
     return payload.data;
   }
 
-  async function createProject(event: React.FormEvent<HTMLFormElement>) {
+  async function createProject(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
     setBusy("create"); setError(""); setNotice("");
