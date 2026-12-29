@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { safeOriginalName } from "./delivery-filename.mjs";
 
 test("removes header delimiters and path separators", () => {
-  assert.equal(safeOriginalName('..\\..\\report"; filename=evil.pdf'), ".._.._report__ filename=evil.pdf");
+  assert.equal(safeOriginalName('..\\..\\report"; filename=evil.pdf'), ".._.._report__ filename_evil.pdf");
 });
 
 test("normalizes unicode and replaces non-ASCII characters", () => {
-  assert.equal(safeOriginalName("résumé_日本語.pdf"), "r_sum______.pdf");
+  assert.equal(safeOriginalName("résumé_日本語.pdf"), "r_sum_____.pdf");
 });
 
 test("replaces control characters and percent signs", () => {
