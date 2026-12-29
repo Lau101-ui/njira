@@ -12,7 +12,7 @@ type Project = {
   media: { id: string; type: "IMAGE" | "VIDEO" | "PDF"; displayName: string; sortOrder: number }[];
 };
 
-export function CreatorPortfolioManager({ initialProjects, handle, availableMedia }: { initialProjects: Project[]; handle: string; availableMedia: { id: string; type: "IMAGE" | "VIDEO"; displayName: string }[] }) {
+export function CreatorPortfolioManager({ initialProjects, handle, availableMedia, storageUsageBytes, storageLimitBytes }: { initialProjects: Project[]; handle: string; availableMedia: { id: string; type: "IMAGE" | "VIDEO"; displayName: string }[]; storageUsageBytes: number; storageLimitBytes: number }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initialProjects);
   const [title, setTitle] = useState("");
@@ -118,6 +118,13 @@ export function CreatorPortfolioManager({ initialProjects, handle, availableMedi
     <h2>Build a body of work.</h2>
     <p className="workspace-copy">Group processed images and videos into projects. Publishing is explicit; only ready derivatives are shown publicly. Originals remain private.</p>
     <div className="creator-project-item-actions"><button type="button" className="creator-project-secondary" onClick={() => router.refresh()}>Refresh processing status</button></div>
+
+    <div className="creator-storage-meter">
+      <div><span>CREATOR STORAGE</span><b>{formatStorage(storageUsageBytes)} / {formatStorage(storageLimitBytes)}</b></div>
+      <progress value={Math.min(storageUsageBytes, storageLimitBytes)} max={storageLimitBytes} aria-label="Creator media storage used" />
+      <small>Includes uploaded originals, active upload reservations and processed previews. Deleting or detaching a project does not automatically remove files from your library.</small>
+    </div>
+
     <form className="creator-project-form" onSubmit={createProject}>
       <label>Project title<input value={title} onChange={(event) => setTitle(event.target.value)} minLength={2} maxLength={100} required placeholder="e.g. A visual identity for..." /></label>
       <label>Short description<textarea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={2000} rows={3} placeholder="What was the brief, approach or outcome?" /></label>
