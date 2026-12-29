@@ -77,6 +77,13 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     if (code === "CREATOR_MEDIA_MULTIPART_PARTS_INCOMPLETE" || code === "CREATOR_MEDIA_MULTIPART_PARTS_INVALID") {
       return fail("The video is missing valid upload parts. Retry missing parts and complete again.", 409);
     }
+    if (error instanceof Error && error.name === "PreconditionFailed") {
+      await prisma.creatorMediaAsset.updateMany({
+        where: { id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED" },
+        data: { status: "REJECTED", rejectionCode: "CREATOR_MEDIA_OBJECT_ALREADY_EXISTS" }
+      });
+      return fail("A quarantine object already exists for this upload. The intent has been rejected.", 422);
+    }
     if (code === "CREATOR_MEDIA_SIZE_MISMATCH" || code === "CREATOR_MEDIA_OBJECT_MISMATCH"
       || code === "CREATOR_MEDIA_CONTENT_TYPE_MISMATCH" || code === "CREATOR_MEDIA_SIGNATURE_MISMATCH"
       || code === "CREATOR_MEDIA_EMPTY_OBJECT") {
