@@ -26,12 +26,12 @@ export default async function AccountPage() {
       creatorProfile: { select: {
         id: true, displayName: true, handle: true, city: true, headline: true, bio: true, website: true, acceptingWork: true,
         listings: { where: { status: "DRAFT" }, select: { id: true } },
-        mediaAssets: { orderBy: { createdAt: "desc" }, take: 12, select: {
+        mediaAssets: { where: { status: "READY", type: { in: ["IMAGE", "VIDEO"] }, projectId: null }, orderBy: { createdAt: "desc" }, take: 50, select: {
           id: true, type: true, status: true, displayName: true, expectedSizeBytes: true, actualSizeBytes: true, createdAt: true
         } },
         portfolioProjects: { orderBy: { createdAt: "desc" }, select: {
           id: true, title: true, description: true, slug: true, isPublished: true,
-          media: { where: { status: "READY", type: { in: ["IMAGE", "VIDEO"] } }, select: { id: true, type: true } }
+          media: { where: { status: "READY", type: { in: ["IMAGE", "VIDEO"] } }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }], select: { id: true, type: true, displayName: true, sortOrder: true } }
         } },
         proposals: { orderBy: { createdAt: "desc" }, select: {
           id: true, coverMessage: true, amount: true, currency: true, estimatedDays: true, status: true, createdAt: true,
