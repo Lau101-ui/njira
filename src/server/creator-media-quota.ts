@@ -2,10 +2,9 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 
 export async function getCreatorMediaStorageUsage(db: Prisma.TransactionClient, creatorId: string) {
-  const now = new Date();
   const [activeIntents, storedOriginals, cleanupPending, derivatives] = await Promise.all([
     db.creatorMediaAsset.aggregate({
-      where: { creatorId, status: "INITIATED", uploadExpiresAt: { gt: now } },
+      where: { creatorId, status: "INITIATED" },
       _sum: { expectedSizeBytes: true }
     }),
     db.creatorMediaAsset.aggregate({
