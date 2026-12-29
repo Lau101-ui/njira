@@ -86,3 +86,22 @@ export function assertCreatorMediaStatusTransition(from, to) {
     throw new Error("CREATOR_MEDIA_INVALID_STATUS_TRANSITION");
   }
 }
+
+export function canPublishCreatorPortfolioProject({ readyMediaCount }) {
+  return Number.isSafeInteger(readyMediaCount) && readyMediaCount > 0;
+}
+
+const PUBLIC_DERIVATIVE_VARIANTS = Object.freeze({
+  IMAGE: new Set(["card", "detail"]),
+  VIDEO: new Set(["playback", "poster"]),
+  PDF: new Set(["preview"])
+});
+
+export function canServeCreatorMediaDerivative({ status, visibility, projectPublished, creatorActive, type, variant }) {
+  return status === "READY"
+    && visibility === "PUBLIC"
+    && projectPublished === true
+    && creatorActive === true
+    && Object.hasOwn(PUBLIC_DERIVATIVE_VARIANTS, type)
+    && PUBLIC_DERIVATIVE_VARIANTS[type].has(variant);
+}
