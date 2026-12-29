@@ -1,0 +1,46 @@
+{
+  "name": "njira",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "db:generate": "prisma generate",
+    "db:validate": "prisma validate",
+    "postinstall": "prisma generate",
+    "test:scanner": "node --test services/malware-scanner/scanner.test.mjs src/server/delivery-filename.test.mjs src/server/delivery-access.test.mjs",
+    "test:creator-media": "node --test src/server/creator-media-policy.test.mjs",
+    "worker:creator-media": "node services/creator-media-worker/worker.mjs",
+    "test:creator-media-worker": "node --test services/creator-media-worker/worker-lease.test.mjs services/creator-media-worker/worker-finalization.test.mjs services/creator-media-worker/worker-lifecycle.test.mjs services/creator-media-worker/worker-cleanup.test.mjs services/creator-media-worker/clamav-stream.test.mjs",
+    "test:creator-media-integration": "node --test tests/creator-media-integration.test.mjs"
+  },
+  "dependencies": {
+    "next": "^15.5.31",
+    "react": "^19.1.1",
+    "react-dom": "^19.1.1",
+    "@prisma/client": "6.19.3",
+    "better-auth": "1.7.26",
+    "resend": "^6.4.2",
+    "@aws-sdk/client-s3": "^3.968.0",
+    "@aws-sdk/s3-request-presigner": "^3.968.0",
+    "file-type": "^21.1.1",
+    "sharp": "^0.35.6"
+  },
+  "devDependencies": {
+    "@types/node": "^22.18.6",
+    "@types/react": "^19.1.13",
+    "@types/react-dom": "^19.1.9",
+    "eslint": "^9.36.0",
+    "eslint-config-next": "^15.5.6",
+    "typescript": "^5.9.2",
+    "prisma": "6.19.3"
+  },
+  "overrides": {
+    "deepmerge-ts": "^8.0.1",
+    "effect": "^3.22.1",
+    "postcss": "^8.5.29"
+  }
+}

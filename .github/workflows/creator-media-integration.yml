@@ -1,0 +1,48 @@
+name: Creator media integration tests
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/creator-tools-commerce
+  pull_request:
+    branches:
+      - foundation/marketplace-paychangu
+permissions:
+  contents: read
+jobs:
+  postgres-s3mock:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 22
+      - run: npm install
+      - name: Start disposable PostgreSQL and S3Mock
+        run: docker compose -f services/creator-media-worker/docker-compose.integration.yml up -d
+      - name: Wait for test services
+        run: |
+          for attempt in $(seq 1 60); do
+            if docker compose -f services/creator-media-worker/docker-compose.integration.yml exec -T postgres pg_isready -U njira_test -d njira_creator_media_test >/dev/null 2>&1 && curl --fail --silent http://127.0.0.1:59000/favicon.ico >/dev/null; then
+              exit 0
+            fi
+            sleep 2
+          done
+          docker compose -f services/creator-media-worker/docker-compose.integration.yml logs
+          exit 1
+      - name: Apply schema to disposable database
+        run: npx prisma db push
+        env:
+          DATABASE_URL: postgresql://njira_test:njia_test_only@127.0.0.1:55432/njira_creator_media_test?schema=public
+      - name: Run PostgreSQL and S3Mock integration tests
+        run: npm run test:creator-media-integration
+        env:
+          CREATOR_MEDIA_INTEGRATION: "true"
+          DATABASE_URL: postgresql://njira_test:njia_test_only@127.0.0.1:55432/njira_creator_media_test?schema=public
+          CREATOR_MEDIA_TEST_S3_ENDPOINT: http://127.0.0.1:59000
+          CREATOR_MEDIA_TEST_S3_ACCESS_KEY: foo
+          CREATOR_MEDIA_TEST_S3_SECRET_KEY: bar
+      - name: Stop disposable services
+        if: always()
+        run: docker compose -f services/creator-media-worker/docker-compose.integration.yml down -v
