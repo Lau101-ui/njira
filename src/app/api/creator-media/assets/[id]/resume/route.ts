@@ -80,7 +80,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     }
     const uploadedPartNumbers = await listCreatorMediaMultipartParts({
       objectKey: asset.originalObjectKey,
-      uploadId: asset.storageUploadId,
+      uploadId: asset.storageUploadId!,
       expectedSizeBytes,
       assetId: asset.id
     });
