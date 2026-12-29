@@ -53,7 +53,8 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const updated = await prisma.creatorMediaAsset.updateMany({
       where: {
         id: asset.id, creatorId: user.creatorProfile.id, status: "INITIATED",
-        storageUploadId: asset.storageUploadId, uploadExpiresAt: { gt: new Date() },\n        uploadIntentTokenHash: asset.uploadIntentTokenHash
+        storageUploadId: asset.storageUploadId, uploadExpiresAt: { gt: new Date() },
+        uploadIntentTokenHash: asset.uploadIntentTokenHash
       },
       data: { uploadIntentTokenHash: createHash("sha256").update(uploadToken).digest("hex") }
     });
