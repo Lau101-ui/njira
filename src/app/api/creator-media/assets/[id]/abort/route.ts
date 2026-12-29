@@ -44,7 +44,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     },
     data: {
       status: "DELETED",
-      storageUploadId: null,
+      processingErrorCode: "ABORT_CLEANUP_PENDING",
       uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
     }
   });
@@ -55,6 +55,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       await abortCreatorMediaMultipartUpload({ objectKey: asset.originalObjectKey, uploadId: asset.storageUploadId });
     }
     await deleteCreatorMediaQuarantineObject(asset.originalObjectKey);
+    await prisma.creatorMediaAsset.updateMany({
+      where: { id: asset.id, status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
+      data: { storageUploadId: null, processingErrorCode: null }
+    });
     return NextResponse.json({ data: { assetId: asset.id, status: "DELETED" } });
   } catch {
     console.error("NJIRA creator media abort cleanup failed for asset:", asset.id);
