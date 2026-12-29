@@ -6,7 +6,6 @@ import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { spawn } from "node:child_process";
 import { connect } from "node:net";
-import { once } from "node:events";
 import { PrismaClient } from "@prisma/client";
 import { S3Client, GetObjectCommand, PutObjectCommand, DeleteObjectCommand, AbortMultipartUploadCommand, ListObjectsV2Command, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { fileTypeFromFile } from "file-type";
@@ -14,6 +13,7 @@ import sharp from "sharp";
 import { buildLeaseFenceWhere } from "./worker-lease.mjs";
 import { cleanupUploadedObjects, expectedDerivativeVariants, persistReadyDerivatives } from "./worker-finalization.mjs";
 import { claimUploadedAsset } from "./worker-lifecycle.mjs";
+import { writeClamAvChunk } from "./clamav-stream.mjs";
 
 const prisma = new PrismaClient();
 const required = (name) => {
@@ -87,8 +87,8 @@ async function scanFile(filePath, sizeBytes) {
           const header = Buffer.alloc(4);
           header.writeUInt32BE(chunk.length, 0);
           // Write each frame component independently; short-circuiting here can drop payload bytes.
-          if (!socket.write(header)) await once(socket, "drain");
-          if (!socket.write(chunk)) await once(socket, "drain");
+          await writeClamAvChunk(socket, header);
+          await writeClamAvChunk(socket, chunk);
         }
         socket.end(Buffer.alloc(4));
       } catch (error) { finish(error); }
