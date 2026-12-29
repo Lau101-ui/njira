@@ -67,7 +67,7 @@ async function scanFile(filePath, sizeBytes) {
       settled = true;
       clearTimeout(timer);
       socket.destroy();
-      error ? reject(error) : resolve(verdict);
+      if (error) reject(error);\n      else resolve(verdict);
     };
     const timer = setTimeout(() => finish(new Error("CLAMAV_TIMEOUT")), 180_000);
     socket.on("data", (chunk) => {
