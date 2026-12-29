@@ -146,7 +146,7 @@ export async function completeCreatorMediaMultipartUpload(input: {
       const completed = await client.send(new HeadObjectCommand({
         Bucket: bucket, Key: input.objectKey
       })).catch(() => null);
-      if (completed?.ContentLength === input.expectedSizeBytes) return;
+      if (completed?.ContentLength === input.expectedSizeBytes && completed.Metadata?.assetid === input.assetId) return;
     }
     throw error;
   }
