@@ -45,6 +45,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     data: {
       status: "DELETED",
       processingErrorCode: "ABORT_CLEANUP_PENDING",
+      uploadExpiresAt: new Date(Date.now() - 11 * 60 * 1000),
       uploadIntentTokenHash: createHash("sha256").update(randomBytes(32)).digest("hex")
     }
   });
