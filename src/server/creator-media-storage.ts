@@ -68,8 +68,7 @@ export async function createCreatorMediaMultipartUpload(input: {
   const { client, bucket } = getCreatorMediaStorage();
   const result = await client.send(new CreateMultipartUploadCommand({
     Bucket: bucket, Key: input.objectKey, ContentType: input.contentType,
-    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" },
-    IfNoneMatch: "*"
+    Metadata: { assetid: input.assetId, pipeline: "creator-media-quarantine" }
   }));
   if (!result.UploadId) throw new Error("CREATOR_MEDIA_MULTIPART_START_FAILED");
   return result.UploadId;
