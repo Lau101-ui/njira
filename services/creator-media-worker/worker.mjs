@@ -277,8 +277,15 @@ async function processAsset(asset) {
     const code = error instanceof Error ? error.message.slice(0, 100) : "PROCESSING_FAILED";
     const rejectedCodes = new Set(["MALWARE_DETECTED", "CREATOR_MEDIA_SIGNATURE_MISMATCH", "CREATOR_MEDIA_SIZE_MISMATCH", "FILE_TOO_LARGE", "IMAGE_DIMENSIONS_INVALID", "VIDEO_PROFILE_UNSUPPORTED", "VIDEO_OUTPUT_TOO_LARGE", "PDF_PARSE_FAILED"]);
     const rejected = rejectedCodes.has(code);
+    // Failure finalisation must obey the same unexpired lease fence as READY.
+    // A worker whose lease expired may clean up its own uploaded objects, but it
+    // must not overwrite state after another process/operator has taken over.
     await prisma.creatorMediaAsset.updateMany({
-      where: { id: asset.id, status: { in: ["QUARANTINED", "SCANNING", "PROCESSING"] }, workerLeaseToken: asset.workerLeaseToken },
+      where: buildLeaseFenceWhere({
+        id: asset.id,
+        status: ["QUARANTINED", "SCANNING", "PROCESSING"],
+        token: asset.workerLeaseToken
+      }),
       data: { status: rejected ? "REJECTED" : "PROCESSING_FAILED", rejectionCode: rejected ? code : undefined, processingErrorCode: rejected ? null : code, workerLeaseToken: null, workerLeaseExpiresAt: null }
     });
     console.error(JSON.stringify({ event: "creator_media_processing_failed", assetId: asset.id, code }));
