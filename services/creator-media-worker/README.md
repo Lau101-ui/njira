@@ -125,3 +125,6 @@ The tests verify that:
 The finalization helper runs inside a Prisma transaction in the worker. A transaction failure must roll back derivative metadata and the READY transition together; uploaded R2 objects are then deleted best-effort and any failed cleanup is logged for inventory reconciliation.
 
 These are deterministic unit tests, not a substitute for staging tests against PostgreSQL, Cloudflare R2, FFmpeg/Poppler and ClamAV. In particular, true multi-worker contention and deletion races still require integration tests before launch.
+
+
+The lifecycle unit suite also exercises two concurrent claim attempts against an atomic conditional-update test double. Exactly one claim may succeed, and a deleted asset cannot be claimed. This checks the worker's conditional-update contract in isolation; staging PostgreSQL contention tests remain required to validate the database's real transaction and isolation behaviour.
