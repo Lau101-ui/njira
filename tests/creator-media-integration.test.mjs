@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { randomUUID, createHash } from "node:crypto";
 import {
   S3Client, CreateBucketCommand, PutObjectCommand, HeadObjectCommand,
-  DeleteObjectCommand
+  DeleteObjectCommand, CreateMultipartUploadCommand, UploadPartCommand,
+  ListPartsCommand, CompleteMultipartUploadCommand, AbortMultipartUploadCommand
 } from "@aws-sdk/client-s3";
 import { PrismaClient } from "@prisma/client";
 import { claimUploadedAsset } from "../services/creator-media-worker/worker-lifecycle.mjs";
@@ -181,4 +182,44 @@ test("deleted asset cleanup removes original and derivative objects before clear
   const stored = await prisma.creatorMediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
   assert.equal(stored.processingErrorCode, null);
   assert.equal(await prisma.creatorMediaDerivative.count({ where: { assetId: asset.id } }), 0);
+});
+
+
+test("S3-compatible storage supports multipart listing, completion, and abort", { skip: !enabled }, async () => {
+  const objectKey = `${prefix}/multipart-${randomUUID()}.mp4`;
+  const body = Buffer.from("multipart-integration-payload");
+  const started = await s3.send(new CreateMultipartUploadCommand({
+    Bucket: bucket, Key: objectKey, ContentType: "video/mp4"
+  }));
+  assert.ok(started.UploadId);
+  const part = await s3.send(new UploadPartCommand({
+    Bucket: bucket, Key: objectKey, UploadId: started.UploadId,
+    PartNumber: 1, Body: body, ContentLength: body.length
+  }));
+  assert.ok(part.ETag);
+  const listed = await s3.send(new ListPartsCommand({
+    Bucket: bucket, Key: objectKey, UploadId: started.UploadId
+  }));
+  assert.equal(listed.Parts?.length, 1);
+  assert.equal(listed.Parts?.[0]?.PartNumber, 1);
+  assert.equal(listed.Parts?.[0]?.Size, body.length);
+  await s3.send(new CompleteMultipartUploadCommand({
+    Bucket: bucket, Key: objectKey, UploadId: started.UploadId,
+    MultipartUpload: { Parts: [{ PartNumber: 1, ETag: part.ETag }] }
+  }));
+  const completed = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+  assert.equal(completed.ContentLength, body.length);
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+
+  const abandonedKey = `${prefix}/multipart-abort-${randomUUID()}.mp4`;
+  const abandoned = await s3.send(new CreateMultipartUploadCommand({
+    Bucket: bucket, Key: abandonedKey, ContentType: "video/mp4"
+  }));
+  assert.ok(abandoned.UploadId);
+  await s3.send(new AbortMultipartUploadCommand({
+    Bucket: bucket, Key: abandonedKey, UploadId: abandoned.UploadId
+  }));
+  await assert.rejects(s3.send(new ListPartsCommand({
+    Bucket: bucket, Key: abandonedKey, UploadId: abandoned.UploadId
+  })));
 });
