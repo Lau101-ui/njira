@@ -78,6 +78,7 @@ export default async function AccountPage() {
       {user.creatorProfile && <CreatorPortfolioManager
         handle={user.creatorProfile.handle}
         initialProjects={user.creatorProfile.portfolioProjects}
+        availableMedia={user.creatorProfile.mediaAssets.map(({ id, type, displayName }) => ({ id, type, displayName }))}
       />}
       {user.creatorProfile && <CreatorMediaUploader
         projects={user.creatorProfile.portfolioProjects.map(({ id, title }) => ({ id, title }))}
