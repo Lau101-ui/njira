@@ -164,3 +164,21 @@ A browser helper now lives at `src/lib/creator-media-upload.ts`. It uploads sing
 The 500 MiB maximum is split into 32 parts of 16 MiB, with the final part 4 MiB. R2 requires non-final parts to be at least 5 MiB and requires uniform non-final part sizes. R2's documented default lifecycle aborts incomplete multipart uploads after seven days; configure a shorter lifecycle rule if operationally appropriate. Single-PUT intent expiry remains 15 minutes. Multipart video intents remain valid for 24 hours so creators on slower or interrupted connections can resume; the API refuses new part URLs after that deadline.
 
 This implementation is code in the feature branch, not a claim of successful live R2 uploads. Before enabling it, test presigned `UploadPart` requests from the actual browser origin, ensure bucket CORS permits the NJIRA origin and required request headers, test interrupted/retried parts and abort/expiry, and confirm the configured R2 credentials can create/list/complete/abort multipart sessions. The completion route obtains ETags from R2 `ListParts` results rather than trusting browser-supplied values.
+
+
+## Creator-wide storage reservation and retention policy
+
+The upload-intent transaction now reserves against a proposed **5 GiB per-creator original-upload allowance**. It sums the expected byte sizes of every non-deleted media asset, including unexpired upload intents, then adds the requested upload size before creating the new intent. Expired, abandoned intents no longer reserve capacity; assets remain reserved until their state is DELETED. The same creator-scoped PostgreSQL advisory lock serializes concurrent upload-intent reservations, preventing parallel requests from exceeding the allowance.
+
+This is an upload-reservation ceiling, not a complete measurement of billed R2 usage: generated derivatives consume additional storage, and deleted database records are not proof that object deletion succeeded. Monitor actual bucket usage separately and reconcile database records against R2 inventory. The 5 GiB value is a launch default that must be reviewed against storage cost and real creator usage before activation.
+
+### Retention rules and deletion semantics
+
+- Keep original masters private while the portfolio asset is retained; never expose originals through public preview routes.
+- A creator deletion request must first make the asset unavailable to public delivery, then enqueue deletion of all derivative objects and the original quarantine/master object.
+- Do not release storage reservation merely because a deletion was requested. Release it only after storage deletion is confirmed and the database record reaches the terminal DELETED state.
+- Retain minimal audit metadata only where required for security, abuse investigation, financial/legal obligations, or a documented dispute hold. Do not retain media bytes by default once deletion is completed.
+- Define and disclose a concrete retention period before production launch. No arbitrary automatic deletion period is enabled by this change.
+- Implement a scheduled reconciliation process for orphaned objects, failed deletions, derivative cleanup and stale database references before enabling uploads.
+
+The current worker cleans expired and cancelled INITIATED uploads. It does not yet implement creator-requested deletion of READY originals/derivatives, a complete retention scheduler, or R2 inventory reconciliation. Those remain launch gates; the quota check alone must not be represented as a full storage billing meter or retention system.
