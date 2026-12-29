@@ -9,7 +9,7 @@ type Project = {
   description: string | null;
   slug: string;
   isPublished: boolean;
-  media: { id: string; type: "IMAGE" | "VIDEO" }[];
+  media: { id: string; type: "IMAGE" | "VIDEO" | "PDF" }[];
 };
 
 export function CreatorPortfolioManager({ initialProjects, handle }: { initialProjects: Project[]; handle: string }) {
