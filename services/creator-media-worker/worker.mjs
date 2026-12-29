@@ -269,7 +269,14 @@ async function cleanupAbandonedUploads() {
   }
 
   const pending = await prisma.creatorMediaAsset.findMany({
-    where: { status: "DELETED", processingErrorCode: "ABORT_CLEANUP_PENDING" },
+    where: {
+      status: "DELETED",
+      processingErrorCode: "ABORT_CLEANUP_PENDING",
+      OR: [
+        { storageUploadId: { not: null } },
+        { uploadExpiresAt: { lt: expiredBefore } }
+      ]
+    },
     orderBy: { updatedAt: "asc" },
     take: 50,
     select: { id: true, originalObjectKey: true, storageUploadId: true }
