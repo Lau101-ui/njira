@@ -12,12 +12,20 @@ export async function cleanupDeletedCreatorMediaAsset({ db, asset, abortMultipar
   await deleteObject(asset.originalObjectKey);
   for (const derivative of asset.derivatives ?? []) await deleteObject(derivative.objectKey);
 
-  await db.$transaction(async (tx) => {
-    await tx.creatorMediaDerivative.deleteMany({ where: { assetId: asset.id } });
-    await tx.creatorMediaAsset.updateMany({
+  // Claim the final DB transition before removing derivative rows. If another
+  // worker completed this cleanup first, its marker has already been cleared;
+  // this worker must not perform a second, unguarded DB cleanup.
+  const finalised = await db.$transaction(async (tx) => {
+    const updated = await tx.creatorMediaAsset.updateMany({
       where: { id: asset.id, status: "DELETED", processingErrorCode: asset.processingErrorCode },
       data: { storageUploadId: null, processingErrorCode: null }
     });
+    if (updated.count !== 1) return false;
+    await tx.creatorMediaDerivative.deleteMany({ where: { assetId: asset.id } });
+    return true;
   });
-  return { deletedObjectCount: 1 + (asset.derivatives?.length ?? 0) };
+  return {
+    deletedObjectCount: 1 + (asset.derivatives?.length ?? 0),
+    databaseFinalised: finalised
+  };
 }
