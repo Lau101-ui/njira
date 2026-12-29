@@ -36,6 +36,7 @@ jobs:
           node --check services/creator-media-worker/worker-lease.mjs
           node --check services/creator-media-worker/worker-finalization.mjs
           node --check services/creator-media-worker/worker-lifecycle.mjs
+          node --check services/creator-media-worker/worker-cleanup.mjs
           node --check services/creator-media-worker/clamav-stream.mjs
       - run: npm run db:validate
       - run: npm run typecheck
