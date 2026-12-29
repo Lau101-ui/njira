@@ -33,7 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const asset = await prisma.creatorMediaAsset.findFirst({
     where: { id, creatorId: user.creatorProfile.id },
     select: {
-      id: true, type: true, status: true, originalObjectKey: true,
+      id: true, type: true, status: true, originalObjectKey: true, displayName: true,
       expectedSizeBytes: true, uploadExpiresAt: true, storageUploadId: true, uploadIntentTokenHash: true
     }
   });
@@ -64,6 +64,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
       data: {
         assetId: asset.id,
         expectedSizeBytes,
+        expectedDisplayName: asset.displayName,
         uploadToken,
         uploadMode: "MULTIPART",
         partSizeBytes: CREATOR_MEDIA_MULTIPART_PART_SIZE,
