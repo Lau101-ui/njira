@@ -28,7 +28,7 @@ export default async function AccountPage() {
       creatorProfile: { select: {
         id: true, displayName: true, handle: true, city: true, headline: true, bio: true, website: true, acceptingWork: true,
         listings: { where: { status: "DRAFT" }, select: { id: true } },
-        mediaAssets: { orderBy: { createdAt: "desc" }, take: 12, select: {
+        mediaAssets: { where: { status: { not: "DELETED" } }, orderBy: { createdAt: "desc" }, take: 12, select: {
           id: true, type: true, status: true, displayName: true, expectedSizeBytes: true, actualSizeBytes: true, createdAt: true
         } },
         portfolioProjects: { orderBy: { createdAt: "desc" }, select: {
