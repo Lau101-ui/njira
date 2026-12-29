@@ -58,9 +58,9 @@ after(async () => {
     }
     await prisma.creatorProfile.deleteMany({ where: { id: creatorId } }).catch(() => {});
     await prisma.user.deleteMany({ where: { id: userId } }).catch(() => {});
-    await prisma.$disconnect();
-    s3.destroy();
   }
+  await prisma.$disconnect();
+  s3.destroy();
 });
 
 async function makeAsset(status = "UPLOADED") {
@@ -124,9 +124,8 @@ test("uploaded derivative with failed DB finalisation is an orphan that cleanup 
   const asset = await makeAsset();
   const objectKey = `${prefix}/orphan-${asset.id}.webp`;
   await s3.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: Buffer.from("test-derivative") }));
-  await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })).then((x) => {
-    assert.equal(x.ContentLength, 15);
-  }), /never/).catch(() => {});
+  const uploaded = await s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey }));
+  assert.equal(uploaded.ContentLength, Buffer.byteLength("test-derivative"));
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
   await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })));
