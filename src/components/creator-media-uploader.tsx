@@ -167,6 +167,25 @@ export function CreatorMediaUploader({ assets, projects }: { assets: Asset[]; pr
     }
   }
 
+
+  async function deleteAsset(asset: Asset) {
+    if (busy || !window.confirm(`Permanently delete “${asset.displayName}” from your NJIRA media library? This also removes it from any portfolio project.`)) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const response = await fetch(`/api/creator-media/assets/${asset.id}`, {
+        method: "DELETE", credentials: "same-origin", cache: "no-store"
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok && response.status !== 202) throw new Error(payload.error || "Media could not be deleted.");
+      setNotice("Media is private and queued for permanent deletion from storage. Your quota will update after cleanup finishes.");
+      router.refresh();
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Media could not be deleted.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function cancelUpload() {
     controllerRef.current?.abort();
   }
@@ -221,7 +240,7 @@ export function CreatorMediaUploader({ assets, projects }: { assets: Asset[]; pr
           <ul>
             {assets.map((asset) => <li key={asset.id}>
               <div><strong>{asset.displayName}</strong><span>{asset.type} · {formatBytes(asset.actualSizeBytes ?? asset.expectedSizeBytes)}</span></div>
-              <b data-status={asset.status}>{asset.status.replaceAll("_", " ")}</b>
+              <div className="creator-media-asset-actions"><b data-status={asset.status}>{asset.status.replaceAll("_", " ")}</b><button type="button" className="creator-media-delete" disabled={busy} onClick={() => deleteAsset(asset)}>Delete</button></div>
             </li>)}
           </ul>
         )}
