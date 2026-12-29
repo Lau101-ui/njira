@@ -9,10 +9,10 @@ type Project = {
   description: string | null;
   slug: string;
   isPublished: boolean;
-  media: { id: string; type: "IMAGE" | "VIDEO" | "PDF" }[];
+  media: { id: string; type: "IMAGE" | "VIDEO" | "PDF"; displayName: string; sortOrder: number }[];
 };
 
-export function CreatorPortfolioManager({ initialProjects, handle }: { initialProjects: Project[]; handle: string }) {
+export function CreatorPortfolioManager({ initialProjects, handle, availableMedia }: { initialProjects: Project[]; handle: string; availableMedia: { id: string; type: "IMAGE" | "VIDEO"; displayName: string }[] }) {
   const router = useRouter();
   const [projects, setProjects] = useState(initialProjects);
   const [title, setTitle] = useState("");
@@ -20,6 +20,7 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
+  const [attachTarget, setAttachTarget] = useState("");
 
   useEffect(() => { setProjects(initialProjects); }, [initialProjects]);
 
@@ -32,6 +33,45 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload.error || "The portfolio change could not be saved.");
     return payload.data;
+  }
+
+
+  async function attachMedia(project: Project, assetId: string) {
+    if (busy) return;
+    setBusy(`attach:${assetId}`); setError(""); setNotice("");
+    try {
+      await request(`/api/creator-portfolio/projects/${project.id}/media`, "POST", { assetId });
+      setNotice("Media attached privately. Publish or refresh the project to show it publicly.");
+      router.refresh();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Media could not be attached."); }
+    finally { setBusy(""); }
+  }
+
+  async function detachMedia(project: Project, assetId: string) {
+    if (busy || !window.confirm("Remove this media from the project? The original remains in your private media library.")) return;
+    setBusy(`detach:${assetId}`); setError(""); setNotice("");
+    try {
+      await request(`/api/creator-portfolio/projects/${project.id}/media/${assetId}`, "DELETE");
+      setNotice("Media removed from the project and made private.");
+      router.refresh();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Media could not be removed."); }
+    finally { setBusy(""); }
+  }
+
+  async function moveMedia(project: Project, assetId: string, direction: -1 | 1) {
+    if (busy) return;
+    const ordered = [...project.media].sort((a, b) => a.sortOrder - b.sortOrder);
+    const index = ordered.findIndex((asset) => asset.id === assetId);
+    const target = index + direction;
+    if (index < 0 || target < 0 || target >= ordered.length) return;
+    [ordered[index], ordered[target]] = [ordered[target], ordered[index]];
+    setBusy(`reorder:${project.id}`); setError(""); setNotice("");
+    try {
+      await request(`/api/creator-portfolio/projects/${project.id}/media`, "PATCH", { assetIds: ordered.map((asset) => asset.id) });
+      setNotice("Portfolio media order updated.");
+      router.refresh();
+    } catch (caught) { setError(caught instanceof Error ? caught.message : "Media order could not be saved."); }
+    finally { setBusy(""); }
   }
 
   async function createProject(event: FormEvent<HTMLFormElement>) {
@@ -91,9 +131,38 @@ export function CreatorPortfolioManager({ initialProjects, handle }: { initialPr
           <button type="button" className="creator-project-secondary" disabled={busy !== "" || project.title.trim().length < 2} onClick={() => updateProject(project, { title: project.title, description: project.description ?? "" })}>Save details</button>
           {project.isPublished ? <><a href={`/creators/${handle}`} target="_blank" rel="noreferrer">View profile ↗</a><button type="button" disabled={busy !== ""} onClick={() => updateProject(project, { isPublished: true })}>Update published previews</button><button type="button" className="creator-project-secondary" disabled={busy !== ""} onClick={() => updateProject(project, { isPublished: false })}>Unpublish</button></> : <><button type="button" disabled={busy !== "" || readyCount === 0} onClick={() => updateProject(project, { isPublished: true })}>Publish project</button><button type="button" className="creator-project-secondary" disabled={busy !== ""} onClick={() => deleteProject(project)}>Delete draft</button></>}
         </div>
+        {project.media.length > 0 && <div className="creator-project-media-list">
+          <p>PROJECT MEDIA ORDER</p>
+          {project.media.map((asset, index) => <div className="creator-project-media-row" key={asset.id}>
+            <span><b>{String(index + 1).padStart(2, "0")}</b><span>{asset.displayName}</span><small>{asset.type}</small></span>
+            <div>
+              <button type="button" aria-label={`Move ${asset.displayName} up`} disabled={busy !== "" || index === 0} onClick={() => moveMedia(project, asset.id, -1)}>↑</button>
+              <button type="button" aria-label={`Move ${asset.displayName} down`} disabled={busy !== "" || index === project.media.length - 1} onClick={() => moveMedia(project, asset.id, 1)}>↓</button>
+              <button type="button" aria-label={`Remove ${asset.displayName} from project`} disabled={busy !== ""} onClick={() => detachMedia(project, asset.id)}>Remove</button>
+            </div>
+          </div>)}
+        </div>}
         {!project.isPublished && readyCount === 0 && <small>Upload and wait for at least one image or video to finish processing before publishing.</small>}
       </article>;
     })}</div> : <p className="workspace-copy">No portfolio projects yet. Create your first project above.</p>}
+
+    {availableMedia.length > 0 && projects.length > 0 && <div className="creator-unassigned-media">
+      <div><p className="eyebrow">PRIVATE MEDIA LIBRARY</p><h3>Unassigned ready media</h3><p className="workspace-copy">Attach processed images and videos to a portfolio project. Newly attached files stay private until you explicitly publish or refresh that project.</p></div>
+      <label>Attach to project<select value={attachTarget} onChange={(event) => setAttachTarget(event.target.value)}>
+        <option value="">Choose a project</option>
+        {projects.map((project) => <option key={project.id} value={project.id}>{project.title}{project.isPublished ? " · Published" : " · Draft"}</option>)}
+      </select></label>
+      <div className="creator-project-media-list">
+        {availableMedia.map((asset) => <div className="creator-project-media-row" key={asset.id}>
+          <span><b>{asset.type === "IMAGE" ? "IMG" : "VID"}</b><span>{asset.displayName}</span><small>{asset.type}</small></span>
+          <button type="button" disabled={!attachTarget || busy !== ""} onClick={() => {
+            const project = projects.find((item) => item.id === attachTarget);
+            if (project) void attachMedia(project, asset.id);
+          }}>Attach</button>
+        </div>)}
+      </div>
+      {availableMedia.length === 50 && <small>Showing the 50 most recent unassigned ready files.</small>}
+    </div>}
     {notice && <p className="creator-media-notice" role="status">{notice}</p>}
     {error && <p className="creator-media-error" role="alert">{error}</p>}
   </section>;
