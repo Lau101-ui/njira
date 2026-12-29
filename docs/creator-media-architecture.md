@@ -156,7 +156,7 @@ Creators can also request permanent deletion from the private media library. The
 
 NJIRA does not silently expire or delete a creator's READY portfolio work based on age. Retention is creator-controlled through explicit deletion; legal holds, account closure, abuse response, and statutory retention requirements require separate policy and workflow decisions. An incomplete multipart-upload lifecycle rule should also be configured in R2 to remove abandoned parts after the documented retention window.
 
-The account workspace shows aggregate usage against the initial 5 GiB cap. The quota includes original masters plus generated derivatives, so it is intentionally stricter than counting uploads alone. It is a configurable product policy to review—not a claim about the storage capacity of R2.
+The account workspace now supports attaching ready unassigned media to projects, moving items up/down in a project, and detaching items without deleting originals. Public profile output respects the saved media order. The account workspace shows aggregate usage against the initial 5 GiB cap. The quota includes original masters plus generated derivatives, so it is intentionally stricter than counting uploads alone. It is a configurable product policy to review—not a claim about the storage capacity of R2.
 
 ## Resumable video upload implementation
 
