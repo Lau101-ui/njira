@@ -128,3 +128,36 @@ These are deterministic unit tests, not a substitute for staging tests against P
 
 
 The lifecycle unit suite also exercises two concurrent claim attempts against an atomic conditional-update test double. Exactly one claim may succeed, and a deleted asset cannot be claimed. This checks the worker's conditional-update contract in isolation; staging PostgreSQL contention tests remain required to validate the database's real transaction and isolation behaviour.
+
+
+## Disposable integration tests (PostgreSQL + MinIO)
+
+The isolated Compose file at `services/creator-media-worker/docker-compose.integration.yml` starts a dedicated PostgreSQL database and MinIO object store. It does not use NJIRA production credentials or buckets.
+
+Requirements: Docker Engine with the Compose plugin, Node 22, and installed project dependencies.
+
+From the repository root:
+
+```bash
+docker compose -f services/creator-media-worker/docker-compose.integration.yml up -d
+```
+
+Wait until PostgreSQL accepts connections and MinIO is ready, then apply the Prisma schema to this disposable database only:
+
+```bash
+DATABASE_URL=postgresql://njira_test:njia_test_only@127.0.0.1:55432/njira_creator_media_test?schema=public npx prisma db push
+```
+
+Run the integration tests:
+
+```bash
+CREATOR_MEDIA_INTEGRATION=true DATABASE_URL=postgresql://njira_test:njia_test_only@127.0.0.1:55432/njira_creator_media_test?schema=public CREATOR_MEDIA_TEST_S3_ENDPOINT=http://127.0.0.1:59000 CREATOR_MEDIA_TEST_S3_ACCESS_KEY=njia_test CREATOR_MEDIA_TEST_S3_SECRET_KEY=njia_test_password npm run test:creator-media-integration
+```
+
+Stop and remove the disposable services and volumes after testing:
+
+```bash
+docker compose -f services/creator-media-worker/docker-compose.integration.yml down -v
+```
+
+The tests exercise real PostgreSQL conditional-update contention, the deletion-versus-READY transaction fence, and MinIO object upload/deletion with idempotent cleanup after a simulated failed finalisation. They are skipped unless `CREATOR_MEDIA_INTEGRATION=true`. This harness validates S3-compatible behaviour, not every Cloudflare R2-specific detail; final staging validation against a real R2 test bucket remains mandatory. Never point this Compose setup or `prisma db push` at production.
