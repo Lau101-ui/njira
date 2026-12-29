@@ -26,7 +26,7 @@ export default async function AccountPage() {
       creatorProfile: { select: {
         id: true, displayName: true, handle: true, city: true, headline: true, bio: true, website: true, acceptingWork: true,
         listings: { where: { status: "DRAFT" }, select: { id: true } },
-        mediaAssets: { where: { status: "READY", type: { in: ["IMAGE", "VIDEO"] }, projectId: null }, orderBy: { createdAt: "desc" }, take: 50, select: {
+        mediaAssets: { orderBy: { createdAt: "desc" }, take: 12, select: {
           id: true, type: true, status: true, displayName: true, expectedSizeBytes: true, actualSizeBytes: true, createdAt: true
         } },
         portfolioProjects: { orderBy: { createdAt: "desc" }, select: {
@@ -57,6 +57,10 @@ export default async function AccountPage() {
     }
   });
   if (!user || user.status !== "ACTIVE") redirect("/login");
+  const availableCreatorMedia = user.creatorProfile ? await prisma.creatorMediaAsset.findMany({
+    where: { creatorId: user.creatorProfile.id, projectId: null, status: "READY", type: { in: ["IMAGE", "VIDEO"] } },
+    orderBy: { createdAt: "desc" }, take: 50, select: { id: true, type: true, displayName: true }
+  }) : [];
   if (!user.creatorProfile && !user.clientProfile) redirect("/onboarding");
   const creator = Boolean(user.creatorProfile);
   const profile = user.creatorProfile ?? user.clientProfile;
@@ -78,7 +82,7 @@ export default async function AccountPage() {
       {user.creatorProfile && <CreatorPortfolioManager
         handle={user.creatorProfile.handle}
         initialProjects={user.creatorProfile.portfolioProjects}
-        availableMedia={user.creatorProfile.mediaAssets.map(({ id, type, displayName }) => ({ id, type, displayName }))}
+        availableMedia={availableCreatorMedia}
       />}
       {user.creatorProfile && <CreatorMediaUploader
         projects={user.creatorProfile.portfolioProjects.map(({ id, title }) => ({ id, title }))}
