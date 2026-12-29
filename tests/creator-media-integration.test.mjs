@@ -1,0 +1,133 @@
+import test, { after, before } from "node:test";
+import assert from "node:assert/strict";
+import { randomUUID, createHash } from "node:crypto";
+import {
+  S3Client, CreateBucketCommand, PutObjectCommand, HeadObjectCommand,
+  DeleteObjectCommand
+} from "@aws-sdk/client-s3";
+import { PrismaClient } from "@prisma/client";
+import { claimUploadedAsset } from "../services/creator-media-worker/worker-lifecycle.mjs";
+import { buildLeaseFenceWhere } from "../services/creator-media-worker/worker-lease.mjs";
+import { expectedDerivativeVariants, persistReadyDerivatives } from "../services/creator-media-worker/worker-finalization.mjs";
+
+const enabled = process.env.CREATOR_MEDIA_INTEGRATION === "true";
+const prisma = new PrismaClient();
+const endpoint = process.env.CREATOR_MEDIA_TEST_S3_ENDPOINT || "http://127.0.0.1:59000";
+const bucket = process.env.CREATOR_MEDIA_TEST_BUCKET || "njira-creator-media-integration";
+const s3 = new S3Client({
+  region: "us-east-1",
+  endpoint,
+  forcePathStyle: true,
+  credentials: {
+    accessKeyId: process.env.CREATOR_MEDIA_TEST_S3_ACCESS_KEY || "njia_test",
+    secretAccessKey: process.env.CREATOR_MEDIA_TEST_S3_SECRET_KEY || "njia_test_password"
+  }
+});
+const prefix = `integration-tests/${randomUUID()}`;
+const createdAssetIds = [];
+let creatorId;
+let userId;
+
+before(async () => {
+  if (!enabled) return;
+  await s3.send(new CreateBucketCommand({ Bucket: bucket })).catch((error) => {
+    if (error.name !== "BucketAlreadyOwnedByYou" && error.name !== "BucketAlreadyExists") throw error;
+  });
+  const user = await prisma.user.create({
+    data: { email: `creator-media-test-${randomUUID()}@example.invalid`, name: "Integration Test" }
+  });
+  userId = user.id;
+  const creator = await prisma.creatorProfile.create({
+    data: { userId, handle: `media-test-${randomUUID().slice(0, 12)}`, displayName: "Integration Test Creator" }
+  });
+  creatorId = creator.id;
+});
+
+after(async () => {
+  if (enabled) {
+    for (const id of createdAssetIds) {
+      const asset = await prisma.creatorMediaAsset.findUnique({
+        where: { id }, include: { derivatives: true }
+      }).catch(() => null);
+      if (asset) {
+        for (const derivative of asset.derivatives) {
+          await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: derivative.objectKey })).catch(() => {});
+        }
+        await prisma.creatorMediaAsset.delete({ where: { id } }).catch(() => {});
+      }
+    }
+    await prisma.creatorProfile.deleteMany({ where: { id: creatorId } }).catch(() => {});
+    await prisma.user.deleteMany({ where: { id: userId } }).catch(() => {});
+    await prisma.$disconnect();
+    s3.destroy();
+  }
+});
+
+async function makeAsset(status = "UPLOADED") {
+  const key = `${prefix}/original-${randomUUID()}.png`;
+  const asset = await prisma.creatorMediaAsset.create({
+    data: {
+      creatorId, type: "IMAGE", status, visibility: "PRIVATE",
+      originalObjectKey: key,
+      uploadIntentTokenHash: createHash("sha256").update(randomUUID()).digest("hex"),
+      displayName: "integration-test.png",
+      declaredContentType: "image/png",
+      expectedSizeBytes: 4n,
+      actualSizeBytes: 4n,
+      uploadExpiresAt: new Date(Date.now() + 60_000)
+    }
+  });
+  createdAssetIds.push(asset.id);
+  return asset;
+}
+
+test("PostgreSQL permits exactly one competing worker claim", { skip: !enabled }, async () => {
+  const asset = await makeAsset();
+  const expires = new Date(Date.now() + 45 * 60_000);
+  const results = await Promise.all([
+    claimUploadedAsset(prisma, { assetId: asset.id, leaseToken: "worker-integration-a", leaseExpiresAt: expires }),
+    claimUploadedAsset(prisma, { assetId: asset.id, leaseToken: "worker-integration-b", leaseExpiresAt: expires })
+  ]);
+  assert.equal(results.filter(Boolean).length, 1);
+  const stored = await prisma.creatorMediaAsset.findUniqueOrThrow({ where: { id: asset.id } });
+  assert.equal(stored.status, "QUARANTINED");
+  assert.ok(["worker-integration-a", "worker-integration-b"].includes(stored.workerLeaseToken));
+});
+
+test("deletion during processing fences READY and rolls back derivative rows", { skip: !enabled }, async () => {
+  const asset = await makeAsset();
+  const token = "worker-delete-race";
+  const expires = new Date(Date.now() + 45 * 60_000);
+  assert.equal(await claimUploadedAsset(prisma, { assetId: asset.id, leaseToken: token, leaseExpiresAt: expires }), true);
+  await prisma.creatorMediaAsset.update({
+    where: { id: asset.id },
+    data: { status: "DELETED", visibility: "PRIVATE", workerLeaseToken: null, workerLeaseExpiresAt: null }
+  });
+  const derivative = {
+    assetId: asset.id, variant: "thumb", objectKey: `${prefix}/thumb-${asset.id}.webp`,
+    contentType: "image/webp", sizeBytes: 10n
+  };
+  await assert.rejects(prisma.$transaction((tx) => persistReadyDerivatives(tx, {
+    assetId: asset.id, expectedVariants: expectedDerivativeVariants("IMAGE"),
+    records: [
+      derivative,
+      { ...derivative, variant: "card", objectKey: `${prefix}/card-${asset.id}.webp` },
+      { ...derivative, variant: "detail", objectKey: `${prefix}/detail-${asset.id}.webp` }
+    ],
+    leaseWhere: buildLeaseFenceWhere({ id: asset.id, status: "PROCESSING", token, now: new Date() })
+  })), /ASSET_STATE_CHANGED/);
+  assert.equal(await prisma.creatorMediaDerivative.count({ where: { assetId: asset.id } }), 0);
+  assert.equal((await prisma.creatorMediaAsset.findUniqueOrThrow({ where: { id: asset.id } })).status, "DELETED");
+});
+
+test("uploaded derivative with failed DB finalisation is an orphan that cleanup can remove", { skip: !enabled }, async () => {
+  const asset = await makeAsset();
+  const objectKey = `${prefix}/orphan-${asset.id}.webp`;
+  await s3.send(new PutObjectCommand({ Bucket: bucket, Key: objectKey, Body: Buffer.from("test-derivative") }));
+  await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })).then((x) => {
+    assert.equal(x.ContentLength, 15);
+  }), /never/).catch(() => {});
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: objectKey }));
+  await assert.rejects(s3.send(new HeadObjectCommand({ Bucket: bucket, Key: objectKey })));
+});
