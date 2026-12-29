@@ -24,7 +24,7 @@ Do not reuse a public portfolio-media URL for a private deliverable. Do not expo
 | Images per portfolio project | 20 |
 | Videos per portfolio project | 3 |
 
-The per-file and per-project limits above are enforced by the upload-intent path. Per-account aggregate storage quotas are not yet implemented; upload-intent creation is currently rate-limited to 20 per creator per 10 minutes. Tune these values after observing real creator workflows, bandwidth, storage cost, and abuse patterns.
+The per-file and per-project limits above are enforced by the upload-intent path. A 5 GiB per-creator aggregate storage quota is enforced at upload-intent creation. Usage includes reserved active upload sizes, retained originals, and generated derivatives. Aborted uploads and creator-requested deletions remain charged until the isolated worker confirms storage cleanup. Upload-intent creation is also rate-limited to 20 per creator per 10 minutes. The 5 GiB quota is an initial operational cap and should be reviewed against actual creator needs and R2 costs before broad launch.
 
 ## Upload architecture
 
@@ -146,6 +146,17 @@ The creator workspace now supports creating, editing, publishing, unpublishing, 
 The public creator profile displays only published projects and READY assets marked `PUBLIC`. Public image, video playback, and poster reads use `GET /api/creator-portfolio/media/{assetId}/{variant}`, which checks active creator, published project, READY status, and public visibility before redirecting to a short-lived signed derivative URL. Signed derivative URLs expire after 20 minutes to allow video preview playback. Only generated derivative keys under `derivatives/creator-media/` can be signed by the helper. Original quarantine objects are never served by this route.
 
 Project management and public-preview delivery are implemented in the feature branch, but remain unverified against a provisioned R2 bucket and production database. Public previews will not work until the schema migration, worker, private R2 storage, and credentials are correctly deployed. Account-wide storage quotas, project/media reordering, removal of individual assets from projects, original-master retention, and derivative deletion remain outstanding.
+
+
+## Creator-controlled media retention and deletion
+
+Creators can detach a READY asset from a project without deleting the original. Detaching immediately forces the asset to PRIVATE and removes it from public portfolio output; the file remains in the creator's private library and continues to count against storage.
+
+Creators can also request permanent deletion from the private media library. The authenticated API immediately marks the asset DELETED, removes project association, invalidates upload-intent credentials, and makes the asset private. Storage cleanup is asynchronous and runs in the isolated creator-media worker using its own storage credentials. The worker waits until the maximum signed upload URL lifetime has elapsed, aborts any multipart session, deletes the original and every generated derivative, then removes derivative metadata and clears the cleanup-pending marker. The quota remains reserved until this cleanup completes. Failed cleanup is retried on subsequent worker polls and logged for operator monitoring.
+
+NJIRA does not silently expire or delete a creator's READY portfolio work based on age. Retention is creator-controlled through explicit deletion; legal holds, account closure, abuse response, and statutory retention requirements require separate policy and workflow decisions. An incomplete multipart-upload lifecycle rule should also be configured in R2 to remove abandoned parts after the documented retention window.
+
+The account workspace shows aggregate usage against the initial 5 GiB cap. The quota includes original masters plus generated derivatives, so it is intentionally stricter than counting uploads alone. It is a configurable product policy to review—not a claim about the storage capacity of R2.
 
 ## Resumable video upload implementation
 
